@@ -65,6 +65,10 @@ body.picking{padding-bottom:70vh}body.picking #toast{bottom:auto;top:12px}body.p
 .chips span{display:flex;align-items:center;min-height:44px;padding:4px 12px;border:1.5px solid var(--line);border-radius:8px}
 .chips input:checked+span{background:var(--btn);color:var(--btnink);border-color:var(--btn);font-weight:700}
 .chips input:focus-visible+span{outline:3px solid var(--clay)}
+.chips.six{display:grid;gap:4px 3px;margin-inline:-3px;grid-template-columns:repeat(6,minmax(0,1fr))}.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.six span,.four span{justify-content:center;padding-inline:2px;font-size:17px}
+fieldset{border:0;padding:0;margin:14px 0 0}legend{font-weight:700;font-size:14px;padding:0}.sub{font-size:13px;color:var(--dim);margin-top:8px}
+.chips button[aria-pressed=true]{background:var(--btn);color:var(--btnink);border-color:var(--btn)}.chips button{font-weight:400}
+.sum{font-weight:700}.sum:empty{display:none}[hidden]{display:none!important}
 .note{background:var(--soft);border-radius:8px;padding:12px 14px;margin-top:12px}
 nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);z-index:5}
 nav .in{display:grid;grid-template-columns:repeat(3,1fr);max-width:560px}
@@ -212,9 +216,38 @@ const V={
 /* ---------- 彈出表單：[內容, 送出處理] ---------- */
 const foot=(t,c='go')=>`<div class="foot"><button type="button" data-a="close">${t?'取消':'關閉'}</button>${t?`<button class="${c}">${t}</button>`:''}</div>`;
 const val=id=>($('#'+id)?.value||'').trim();
-const need=(id,m)=>{if(val(id))return true;toast(m);$('#'+id).focus();return false};
+const need=(id,m)=>{if(val(id))return true;toast(m);const e=$('#'+id),f=e.dataset.focus?$('#'+e.dataset.focus):e;f.focus();f.closest('label,fieldset')?.scrollIntoView({block:'center'});return false};
 const ck=(n)=>$$(`#sheet input[name="${n}"]:checked`).map(e=>e.value);
 const chips=(name,arr,on=[])=>`<div class="chips">${arr.map(([v,t])=>`<label><input type="checkbox" id="${esc(name+'-'+v)}" name="${esc(name)}" value="${esc(v)}" ${on.includes(v)?'checked':''}><span>${esc(t)}</span></label>`).join('')}</div>`;
+/* 日期與時間選擇：k 是欄位前綴，實際值放在隱藏欄位 k-time、k-meet */
+const toM=t=>{const[h,m]=t.split(':').map(Number);return h*60+m},toT=m=>pad(Math.floor(m/60))+':'+pad(m%60);
+const clock=t=>{const[h,m]=t.split(':').map(Number);return`${h<12?'上午':h===12?'中午':h<18?'下午':'晚上'} ${h%12||12}:${pad(m)}`};
+const HOURS=[7,8,9,10,11,12,13,14,15,16,17,18],MINS=[0,15,30,45],LEADS=[0,30,45,60];
+const leadName=n=>n===0?'不設定':n===60?'提早 1 小時':`提早 ${n} 分`;
+const radio=(name,v,t,on)=>`<label><input type="radio" id="${name}-${v}" name="${name}" value="${v}" ${on?'checked':''}><span>${t}</span></label>`;
+const weekend=()=>{const n=new Date(),mon=n.getDate()-(n.getDay()+6)%7,at=d=>iso(new Date(n.getFullYear(),n.getMonth(),mon+d));return[['這週六',at(5)],['這週日',at(6)],['下週六',at(12)],['下週日',at(13)]].filter(x=>x[1]>=iso(n))};
+const datePick=(k,v)=>`<label class="f">日期<input type="date" id="${k}-date" value="${esc(v)}"></label><div class="chips">${weekend().map(([t,d])=>`<button type="button" data-a="setdate" data-k="${k}" data-v="${d}">${t} ${fmt(d).split('（')[0]}</button>`).join('')}</div>`;
+const timePick=(k,time,meet,isNew)=>{
+  const h=time?+time.slice(0,2):null,m=time?+time.slice(3):0,other=!!time&&!(HOURS.includes(h)&&MINS.includes(m)),lead=time&&meet?toM(time)-toM(meet):isNew?45:0,L=LEADS.includes(lead)||lead<0?LEADS:[...LEADS,lead];
+  const hr=a=>a.map(x=>radio(k+'-h',x,x>12?x-12:x,!other&&x===h)).join('');
+  return`<fieldset class="tp" data-k="${k}"><legend>比賽時間</legend><input type="hidden" id="${k}-time" data-focus="${k}-h-9" value="${esc(time)}"><input type="hidden" id="${k}-meet" value="${esc(meet)}">
+  <p class="sub">上午到中午</p><div class="chips six">${hr(HOURS.slice(0,6))}</div><p class="sub">下午</p><div class="chips six">${hr(HOURS.slice(6))}</div>
+  <div id="${k}-minbox"><p class="sub">分鐘</p><div class="chips four">${MINS.map(x=>radio(k+'-m',x,pad(x),other?x===0:x===m)).join('')}</div></div>
+  <div class="chips">${radio(k+'-h','other','其他時間',other)}</div><label class="f" id="${k}-otherbox">自訂時間<input type="time" id="${k}-other" value="${other?esc(time):''}"></label></fieldset>
+  <fieldset><legend>集合時間</legend><div class="chips" id="${k}-leads">${L.map(x=>radio(k+'-lead',x,leadName(x),x===(lead<0?0:lead))).join('')}</div></fieldset>
+  <p class="note sum" id="${k}-sum" aria-live="polite"></p>`};
+const syncTime=()=>{
+  const k=$('#sheet .tp')?.dataset.k;if(!k)return;
+  const h=ck(k+'-h')[0],other=h==='other',t=other?val(k+'-other'):h?pad(h)+':'+pad(ck(k+'-m')[0]||0):'',lead=+(ck(k+'-lead')[0]||0),d=val(k+'-date');
+  const meet=t&&lead&&toM(t)>=lead?toT(toM(t)-lead):'',mins=+(val('g-mins')||gm(cur?.id)?.mins||90),end=t?toT((toM(t)+mins)%1440):'';
+  $(`#${k}-time`).value=t;$(`#${k}-meet`).value=meet;$(`#${k}-minbox`).hidden=other;$(`#${k}-otherbox`).hidden=!other;
+  $(`#${k}-sum`).textContent=t?`${d?fmt(d)+' ':''}${clock(t)} 開打，約 ${clock(end)} 結束${meet?`。${clock(meet)} 集合`:''}`:'';
+  $$('#sheet [data-a=setdate]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===d))};
+const setTime=(k,t)=>{const h=+t.slice(0,2),m=+t.slice(3),std=HOURS.includes(h)&&MINS.includes(m);$(`#${k}-h-${std?h:'other'}`).checked=true;if(std)$(`#${k}-m-${m}`).checked=true;else $(`#${k}-other`).value=t};
+const setLead=(k,n)=>{if(!$(`#${k}-lead-${n}`))$(`#${k}-leads`).insertAdjacentHTML('beforeend',radio(k+'-lead',n,leadName(n),false));$(`#${k}-lead-${n}`).checked=true};
+/* 讀出公告裡的時間；沒寫上午下午時，1 到 6 點當成下午 */
+const TIME='(上午|早上|凌晨|中午|下午|晚上)?\\s*(\\d{1,2})(?:[:：](\\d{2})|[點点]\\s*(半|\\d{1,2}(?=分))?分?)';
+const readTime=m=>{if(!m)return'';let h=+m[2];const mi=m[4]==='半'?30:+(m[3]||m[4]||0),w=m[1]||'';if(h>23||mi>59)return'';if(/下午|晚上/.test(w)?h<12:w==='中午'?h<11:!w&&h>=1&&h<=6)h+=12;if(/上午|早上|凌晨/.test(w)&&h===12)h=0;return pad(h)+':'+pad(mi)};
 const shareText=g=>`⚾ ${fmt(g.date)}${g.time} vs ${g.opp}\n📍 ${g.venue}\n查看名單、幫忙記錄：https://example.com/g/${g.id}`;
 const entry=p=>({id:uid('r'),pid:p.id,name:p.name,no:p.no,pos:'',guest:p.type==='guest'});
 const editGame=(id,fn,what)=>{const g=clone(gm(id));fn(g);put('games',id,g,`${what}（對 ${g.opp}）`)};
@@ -237,16 +270,16 @@ const parse=(txt,g)=>txt.split('\n').map(x=>x.trim()).filter(Boolean).map(raw=>{
 const SH={
   game:[id=>{const g=gm(id)||{date:'',time:'',meet:'',opp:'',venue:'',type:'友誼賽',side:'未定',mins:S.team.mins,need:S.team.need,note:''};
     return`<h2>${id?'修改比賽':'建立比賽'}</h2>${id?'':`<label class="f">貼上教練公告，自動帶入（可略過）<textarea id="ann" rows="2" placeholder="1/1 11:00 vs 藍鯨隊 在社區棒球場"></textarea></label><div class="row" style="margin-top:8px"><button type="button" data-a="fill">帶入欄位</button></div>`}
-    <div class="two"><label class="f">日期<input type="date" id="g-date" value="${esc(g.date)}"></label><label class="f">比賽時間<input type="time" id="g-time" value="${esc(g.time)}"></label></div>
+    ${datePick('g',g.date)}${timePick('g',g.time,g.meet,!id)}
     <label class="f">對手<input id="g-opp" value="${esc(g.opp)}" maxlength="20"></label><label class="f">地點<input id="g-venue" value="${esc(g.venue)}" maxlength="30"></label>
-    <div class="two"><label class="f">集合時間（選填）<input type="time" id="g-meet" value="${esc(g.meet)}"></label><label class="f">類型<select id="g-type">${opt(['友誼賽','聯賽','盃賽','隊內練習賽'],g.type)}</select></label>
+    <div class="two"><label class="f">類型<select id="g-type">${opt(['友誼賽','聯賽','盃賽','隊內練習賽'],g.type)}</select></label>
     <label class="f">主客場<select id="g-side">${opt(['未定','主場（後攻）','客場（先攻）'],g.side)}</select></label><label class="f">限時（分鐘）<input type="number" id="g-mins" min="10" max="300" value="${esc(g.mins)}"></label>
     <label class="f">需要人數<input type="number" id="g-need" min="1" max="30" value="${esc(g.need)}"></label></div><label class="f">備註（選填）<input id="g-note" value="${esc(g.note)}" maxlength="60"></label>${foot(id?'儲存':'建立比賽')}`},
    id=>{if(!need('g-date','請選日期')||!need('g-time','請選比賽時間')||!need('g-opp','請填對手')||!need('g-venue','請填地點'))return;
     const old=clone(gm(id)),g={...(old||{id:uid('g'),status:'draft',moved:false,roster:[]}),date:val('g-date'),time:val('g-time'),opp:val('g-opp'),venue:val('g-venue'),meet:val('g-meet'),type:val('g-type'),side:val('g-side'),mins:+val('g-mins')||90,need:+val('g-need')||9,note:val('g-note')};
     put('games',g.id,g,`${id?'修改':'建立'}比賽（對 ${g.opp}）`);shut();if(!id)location.hash='game-'+g.id;toast(id?'已儲存':'比賽已建立，接著設定名單')}],
-  postpone:[id=>{const g=gm(id);return`<h2>延期</h2><p>名單會保留，狀態回到「籌備中」，請重新確認誰能到。</p><div class="two"><label class="f">新日期<input type="date" id="n-date" value="${esc(g.date)}"></label><label class="f">新時間<input type="time" id="n-time" value="${esc(g.time)}"></label></div>${foot('確定延期')}`},
-   id=>{if(!need('n-date','請選新日期')||!need('n-time','請選新時間'))return;const d=val('n-date'),t=val('n-time');editGame(id,g=>Object.assign(g,{date:d,time:t,status:'draft',moved:true}),'比賽延期');shut()}],
+  postpone:[id=>{const g=gm(id);return`<h2>延期</h2><p>名單會保留，狀態回到「籌備中」，請重新確認誰能到。</p>${datePick('n',g.date)}${timePick('n',g.time,g.meet)}${foot('確定延期')}`},
+   id=>{if(!need('n-date','請選新日期')||!need('n-time','請選新時間'))return;const d=val('n-date'),t=val('n-time'),m=val('n-meet');editGame(id,g=>Object.assign(g,{date:d,time:t,meet:m,status:'draft',moved:true}),'比賽延期');shut()}],
   cancel:[id=>`<h2>取消對 ${esc(gm(id).opp)} 的比賽？</h2><p>名單會保留，之後可以恢復。</p><div class="foot"><button type="button" data-a="close">先不要</button><button class="red">取消比賽</button></div>`,id=>{editGame(id,g=>g.status='cancel','取消比賽');shut()}],
   share:[id=>`<h2>貼到 LINE 群</h2><p class="dim">連結是示範用，還不能開啟。</p><label class="f">訊息內容<textarea id="copytext" rows="4" readonly>${esc(shareText(gm(id)))}</textarea></label><div class="foot"><button type="button" data-a="close">關閉</button><button class="go">複製</button></div>`,()=>copy($('#copytext').value)],
   pick:[id=>{const g=gm(id),on=g.roster.map(r=>r.pid);return`<h2>勾選球員</h2><p class="dim">取消勾選會從名單移除。</p>${chips('pick',live().map(p=>[p.id,`${p.no?'#'+p.no+' ':''}${p.name}${p.type==='guest'?'（支援）':''}`]),on)}${foot('更新名單')}`},
@@ -292,9 +325,10 @@ const SH={
 };
 let cur=null;
 const dlg=$('#dlg'),sheet=$('#sheet');
-const open=(n,id)=>{cur={n,id};delete sheet.dataset.dup;sheet.innerHTML=SH[n][0](id);if(!dlg.open)dlg.showModal();dlg.scrollTop=0};
+const open=(n,id)=>{cur={n,id};delete sheet.dataset.dup;sheet.innerHTML=SH[n][0](id);syncTime();if(!dlg.open)dlg.showModal();dlg.scrollTop=0};
 const shut=()=>dlg.close();
 dlg.addEventListener('close',()=>{document.body.append($('#toast'));cur=null;sheet.innerHTML=''});
+for(const t of['input','change'])sheet.addEventListener(t,syncTime);
 sheet.addEventListener('submit',e=>{e.preventDefault();if(cur)SH[cur.n][1](cur.id)});
 
 /* ---------- 拖拉調整棒次 ---------- */
@@ -356,10 +390,11 @@ const ACT={
   drop:d=>{const n=gm(d.i).roster.find(r=>r.id===d.r).name;editGame(d.i,g=>g.roster=g.roster.filter(r=>r.id!==d.r),`移除 ${n}`);toast(`已移除 ${n}，可在「更多」還原`)},
   known:d=>{const p={...pl(d.i),isNew:false};put('players',p.id,p,`確認球員 ${p.name}`);open('view',d.i)},
   hide:d=>{const p={...pl(d.i)};p.status=p.status==='hidden'?'active':'hidden';put('players',p.id,p,`${p.status==='hidden'?'隱藏':'取消隱藏'}球員 ${p.name}`);shut()},
+  setdate:d=>{$(`#${d.k}-date`).value=d.v;syncTime()},
   sample:()=>{$('#p-text').value='1/1 11:00 vs 藍鯨隊 可以到的請接龍\n1. 小恩\n2. 哲爸 +1\n3. 樂樂媽 +1\n4. 德德阿嬤\n5. 安安 這次不能到'},
-  fill:()=>{const s=val('ann'),d=s.match(/(\d{1,2})\s*[\/月]\s*(\d{1,2})/),t=s.match(/(\d{1,2})[:：](\d{2})/),o=s.match(/vs\.?\s*(.+?)(?=\s|在|@|，|,|$)/i),p=s.match(/(?:在|@)\s*(.+?)(?=\s|，|,|。|$)/);
+  fill:()=>{const s=val('ann'),d=s.match(/(\d{1,2})\s*[\/月]\s*(\d{1,2})/),gather=s.match(new RegExp(TIME+'\\s*集合'))||s.match(new RegExp('集合(?:時間)?[:：]?\\s*'+TIME)),meet=readTime(gather),t=readTime((gather?s.replace(gather[0],' '):s).match(new RegExp(TIME))),o=s.match(/vs\.?\s*(.+?)(?=\s|在|@|，|,|$)/i),p=s.match(/(?:在|@)\s*(.+?)(?=\s|，|,|。|$)/);
     if(d){const n=new Date(),m=+d[1]-1,dd=+d[2];let x=new Date(n.getFullYear(),m,dd);if(iso(x)<iso(n))x=new Date(n.getFullYear()+1,m,dd);if(x.getMonth()===m)$('#g-date').value=iso(x)}
-    if(t)$('#g-time').value=pad(t[1])+':'+t[2];if(o)$('#g-opp').value=o[1];if(p)$('#g-venue').value=p[1];toast(d||t||o||p?'已帶入，請確認日期和年份':'看不出比賽資訊，請直接填寫')},
+    if(t){setTime('g',t);if(meet&&toM(t)>=toM(meet))setLead('g',toM(t)-toM(meet))}syncTime();if(o)$('#g-opp').value=o[1];if(p)$('#g-venue').value=p[1];toast(d||t||o||p?'已帶入，請確認日期和年份':'看不出比賽資訊，請直接填寫')},
   undo:d=>{const l=S.log.find(x=>x.id===d.i);if(!l)return;const b=clone(l.before),now=l.kind==='players'&&pl(l.item);if(b&&now)b.code=now.code; /* 還原不會讓已撤銷的連結復活 */
     put(l.kind,l.item,b,`還原：${l.what.replace(/^(還原：)+/,'')}`);toast('已還原')}
 };
@@ -371,9 +406,9 @@ document.addEventListener('submit',e=>{if(e.target.id!=='gate')return;e.preventD
 addEventListener('hashchange',()=>{if(dlg.open)shut();if(location.hash!=='#game-'+selG)endPick();render();scrollTo(0,0);if($('#tray'))showField()});
 
 /* 頁面更新時保留填到一半的表單 */
-const hot=window.claude?.hot,vals=()=>$$('#sheet [id]').filter(e=>/INPUT|SELECT|TEXTAREA/.test(e.tagName)).map(e=>[e.id,e.type==='checkbox'?e.checked:e.value]);
+const hot=window.claude?.hot,vals=()=>$$('#sheet [id]').filter(e=>/INPUT|SELECT|TEXTAREA/.test(e.tagName)).map(e=>[e.id,/checkbox|radio/.test(e.type)?e.checked:e.value]);
 hot?.snapshot?.(()=>cur?{cur,parsed,vals:vals()}:{});
-const start=d=>{render();if(d?.cur&&SH[d.cur.n])try{parsed=d.parsed||[];open(d.cur.n,d.cur.id);for(const[i,v]of d.vals||[]){const e=document.getElementById(i);if(e)e.type==='checkbox'?e.checked=v:e.value=v}}catch{if(dlg.open)shut()}};
+const start=d=>{render();if(d?.cur&&SH[d.cur.n])try{parsed=d.parsed||[];open(d.cur.n,d.cur.id);for(const[i,v]of d.vals||[]){const e=document.getElementById(i);if(e)/checkbox|radio/.test(e.type)?e.checked=v:e.value=v}syncTime()}catch{if(dlg.open)shut()}};
 hot?.ready?hot.ready(start):start(hot?.data);
 }
 </script>
