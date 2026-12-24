@@ -45,7 +45,11 @@ li>button.item:focus-visible{outline:3px solid var(--clay)}
 .tag{display:inline-block;font-size:13px;font-weight:700;border-radius:5px;padding:1px 7px;background:var(--soft);white-space:nowrap}
 .tag.ok{background:light-dark(#d9eedd,#1f4a2f)}.tag.warn{background:light-dark(#f8ddcf,#5a2f1a)}
 .lu{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center}
-.lu .mv{display:flex;gap:4px}.lu .mv button{padding:0;width:40px}
+.lu{background:var(--bg)}.lu .mv{display:flex;gap:14px}.lu .mv button{padding:0;width:44px;border-color:transparent}
+.lu .mv .grip{width:52px;min-height:48px;background:var(--soft);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;display:grid;place-items:center}
+.grip svg{width:22px;pointer-events:none}
+.dragging{user-select:none;-webkit-user-select:none}.dragging .lu{transition:transform .15s}.dragging .lu.held{transition:none;position:relative;z-index:3;box-shadow:0 6px 20px #0005;border-radius:10px;border-color:transparent;background:#ffd84d;color:#17201a}
+.held .dim{color:#17201a}.lu.held .mv button{background:transparent}.lu.held .mv .grip{cursor:grabbing}
 .spot{cursor:pointer;outline:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation}.spot:focus-visible .hit{stroke:#fff;stroke-width:3}
 #tray{position:fixed;z-index:6;inset:auto 0 0;background:var(--bg);color:var(--ink);border-radius:16px 16px 0 0;box-shadow:0 -6px 24px #0006;padding:14px 16px 16px;max-height:calc(100dvh - 92vw);min-height:250px;overflow:auto;animation:up .18s}
 #tray .top{position:sticky;top:-14px;background:var(--bg);padding:8px 0;margin-top:-8px;z-index:1;flex-wrap:nowrap}
@@ -190,9 +194,9 @@ const V={
   game:id=>{const g=gm(id);if(!g)return`<div class="in"><section><h2>找不到這場比賽</h2><p><a href="#games">回到所有比賽</a></p></section></div>`;
     const ed=staff()&&(g.status==='draft'||g.status==='set');
     return`${hero(g,true)}<div class="in"><section><div class="row sp"><h2>出賽名單</h2>${ed?`<div class="row"><button class="go" data-a="sheet" data-s="paste" data-i="${id}">貼上接龍</button><button data-a="sheet" data-s="pick" data-i="${id}">勾選球員</button><button data-a="sheet" data-s="guest" data-i="${id}">加入學長</button></div>`:''}</div>
-    <p class="dim" style="margin-top:6px">${ed?'排列順序就是棒次。守備位置請點上方球場來排。':'排列順序就是棒次。'}</p>
+    <p class="dim" style="margin-top:6px">${ed?'按住右邊的三條線，上下拖拉調整棒次。守備位置請點上方球場來排。':'排列順序就是棒次。'}</p>
     <ul>${g.roster.map((r,i)=>`<li class="lu"><span class="num">${i+1}</span><span><b>${esc(r.name)}</b> <span class="num">${r.no?'#'+esc(r.no):''}</span> ${r.guest?'<span class="tag">支援</span>':''}${mine(r.pid)?'<span class="tag ok">我的小孩</span>':''}<br><span class="dim">${esc(r.pos||'未排守位')}</span></span>
-      ${ed?`<span class="mv"><button data-a="move" data-d="-1" data-r="${r.id}" data-i="${id}" aria-label="${esc(r.name)}往前一棒" ${i?'':'disabled'}>↑</button><button data-a="move" data-d="1" data-r="${r.id}" data-i="${id}" aria-label="${esc(r.name)}往後一棒" ${i<g.roster.length-1?'':'disabled'}>↓</button><button class="red" data-a="drop" data-r="${r.id}" data-i="${id}" aria-label="移除${esc(r.name)}">✕</button></span>`:''}</li>`).join('')||`<li class="dim">還沒有人。${ed?'可以貼上 LINE 接龍，或直接勾選球員。':'等隊務設定名單。'}</li>`}</ul>
+      ${ed?`<span class="mv"><button class="red" data-a="drop" data-r="${r.id}" data-i="${id}" aria-label="移除${esc(r.name)}">✕</button><button class="grip" data-r="${r.id}" data-i="${id}" aria-label="${esc(r.name)}，第 ${i+1} 棒。拖曳或按上下鍵調整"><svg viewBox="0 0 22 16" aria-hidden="true"><path d="M1 2h20M1 8h20M1 14h20" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button></span>`:''}</li>`).join('')||`<li class="dim">還沒有人。${ed?'可以貼上 LINE 接龍，或直接勾選球員。':'等隊務設定名單。'}</li>`}</ul>
     <div class="note dim">比賽中的打擊、投球記錄屬於第二階段，這個原型還沒有。</div></section></div>${ed&&sel&&selG===id?tray(g):''}`},
   players:()=>{const li=p=>`<li><button class="item" data-a="sheet" data-s="view" data-i="${p.id}"><span class="jer num">${esc(p.no||'–')}</span><span><b>${esc(p.name)}</b> ${mine(p.id)?'<span class="tag ok">我的小孩</span>':''} ${p.isNew?'<span class="tag warn">新加入</span>':''} ${p.type==='guest'?'<span class="tag">支援</span>':''}<br><span class="dim">${esc([p.school,p.grade,(p.pos||[]).join('、')].filter(Boolean).join('，'))}</span></span><span class="dim">${canEdit(p)?'可修改':''}</span></button></li>`;
     const A=live(),k=A.filter(p=>mine(p.id)),rest=A.filter(p=>!mine(p.id)),off=S.players.filter(p=>p.status!=='active');
@@ -293,6 +297,36 @@ const shut=()=>dlg.close();
 dlg.addEventListener('close',()=>{document.body.append($('#toast'));cur=null;sheet.innerHTML=''});
 sheet.addEventListener('submit',e=>{e.preventDefault();if(cur)SH[cur.n][1](cur.id)});
 
+/* ---------- 拖拉調整棒次 ---------- */
+const moveTo=(id,rid,to)=>{const n=gm(id).roster.find(r=>r.id===rid).name;editGame(id,g=>{const i=g.roster.findIndex(r=>r.id===rid);g.roster.splice(to,0,...g.roster.splice(i,1))},'調整棒次');toast(`${n}改為第 ${to+1} 棒`)};
+document.addEventListener('pointerdown',e=>{
+  const h=e.target.closest('.grip');if(!h||e.button||document.body.classList.contains('dragging'))return;
+  e.preventDefault();h.setPointerCapture(e.pointerId);
+  const li=h.closest('.lu'),L=$$('.lu',li.parentNode),from=L.indexOf(li),box=L.map(x=>{const b=x.getBoundingClientRect();return{mid:b.top+b.height/2,h:b.height}}),y0=e.clientY,s0=scrollY;
+  let y=y0,to=from,raf;
+  document.body.classList.add('dragging');li.classList.add('held');
+  const draw=()=>{
+    const low=box[0].mid-box[from].mid,high=box.at(-1).mid-box[from].mid,dy=Math.max(low-12,Math.min(high+12,y-y0+scrollY-s0)),c=box[from].mid+dy;
+    to=from;
+    while(to>0&&c<(box[to-1].mid+box[to].mid)/2)to--;
+    if(to===from)while(to<L.length-1&&c>(box[to+1].mid+box[to].mid)/2)to++;
+    li.style.transform=`translateY(${dy}px)`;
+    L.forEach((x,i)=>{const k=i===from?to:i>from&&i<=to?i-1:i<from&&i>=to?i+1:i;if(i!==from)x.style.transform=k===i?'':`translateY(${(k-i)*box[from].h}px)`;x.firstElementChild.textContent=k+1});
+  };
+  /* 拖到畫面上下緣時自動捲動 */
+  const tick=()=>{const top=90,bot=innerHeight-150,v=y===y0?0:y<top?(y-top)/6:y>bot?(y-bot)/6:0;if(v){scrollBy(0,Math.max(-14,Math.min(14,v)));draw()}raf=requestAnimationFrame(tick)};
+  const move=ev=>{if(ev.pointerId===e.pointerId){y=ev.clientY;draw()}};
+  const end=ev=>{
+    if(ev.pointerId!==e.pointerId)return;
+    cancelAnimationFrame(raf);
+    h.removeEventListener('pointermove',move);h.removeEventListener('pointerup',end);h.removeEventListener('pointercancel',end);
+    document.body.classList.remove('dragging');
+    if(ev.type==='pointerup'&&to!==from)moveTo(h.dataset.i,h.dataset.r,to);else render();
+  };
+  h.addEventListener('pointermove',move);h.addEventListener('pointerup',end);h.addEventListener('pointercancel',end);raf=requestAnimationFrame(tick);
+});
+document.addEventListener('keydown',e=>{const h=e.target.closest?.('.grip'),d={ArrowUp:-1,ArrowDown:1}[e.key];if(!h||!d)return;e.preventDefault();const{r:rid,i:id}=h.dataset,ro=gm(id).roster,to=ro.findIndex(x=>x.id===rid)+d;if(ro[to]){moveTo(id,rid,to);$(`.grip[data-r="${CSS.escape(rid)}"]`)?.focus()}});
+
 /* ---------- 路由與事件 ---------- */
 const render=()=>{
   $('#role').value=S.role;$('#nav').hidden=!S.in;
@@ -319,7 +353,6 @@ const ACT={
   open:d=>location.hash='game-'+d.i, close:shut, sheet:d=>open(d.s,d.i),
   leave:()=>{S.in=false;save();render();scrollTo(0,0)},
   status:d=>{const v=d.v,g=gm(d.i);editGame(d.i,x=>{x.status=v;if(v==='set')x.moved=false},{set:'確定名單',done:'比賽結束',draft:'恢復比賽'}[v]);if(v==='set'){const n=g.need-g.roster.length;toast(n>0?`名單已確定，還差 ${n} 人`:'名單已確定')}},
-  move:d=>editGame(d.i,g=>{const i=g.roster.findIndex(r=>r.id===d.r),j=i+ +d.d;if(g.roster[j])[g.roster[i],g.roster[j]]=[g.roster[j],g.roster[i]]},'調整棒次'),
   drop:d=>{const n=gm(d.i).roster.find(r=>r.id===d.r).name;editGame(d.i,g=>g.roster=g.roster.filter(r=>r.id!==d.r),`移除 ${n}`);toast(`已移除 ${n}，可在「更多」還原`)},
   known:d=>{const p={...pl(d.i),isNew:false};put('players',p.id,p,`確認球員 ${p.name}`);open('view',d.i)},
   hide:d=>{const p={...pl(d.i)};p.status=p.status==='hidden'?'active':'hidden';put('players',p.id,p,`${p.status==='hidden'?'隱藏':'取消隱藏'}球員 ${p.name}`);shut()},
