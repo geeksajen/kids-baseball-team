@@ -90,7 +90,7 @@ dialog form{padding:20px}
 .stage{background:var(--field);color:#fff;padding-block:14px}.stage .dim{color:#dbe9dd}
 .stage button{color:#17201a;background:#fff;border-color:#fff}.stage button.ghost{background:transparent;color:#fff;border-color:#ffffff99}
 .now{display:flex;gap:14px;align-items:center}.now .jer{font-size:40px;min-width:56px}.now h1{font-size:30px}
-.stage svg{display:block;width:100%;max-width:380px;margin:auto}
+.stage svg{display:block;width:100%;max-width:420px;margin:auto}
 .keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
 .keys button{padding:4px 2px;min-height:54px;font-size:15px;line-height:1.25;border:0;touch-action:manipulation}
 .keys .hit{background:#c9efd2}.keys .reach{background:#fff}.keys .outk{background:#f7cdb8}.keys .wide{grid-column:1/-1;min-height:44px}
@@ -309,18 +309,24 @@ const evText=(g,e)=>{const n=i=>i?man(g,i).name:'';
 const dots=(n,m)=>`<span class="dots" aria-label="${n}">${'●'.repeat(n)}${'○'.repeat(Math.max(0,m-n))}</span>`;
 const elapsed=g=>{const l=g.live,m=Math.floor(((l.end||Date.now())-l.t0)/6e4),left=g.mins-m;return left>0?`剩 ${left} 分鐘`:`超過 ${-left} 分鐘`};
 const recBy=(g,k)=>{const c=g.claims?.[k];return!c?'還沒有人認領，你可以直接記':c===S.nick?'輪到你記錄':`${c}認領，你也可以幫忙記`};
-const bases=g=>{const l=g.live,XYB=[[236,78],[150,26],[64,78]];
-  return`<svg viewBox="0 0 300 138" role="group" aria-label="壘包"><path d="M150 124 236 72 150 20 64 72Z" fill="#c4683c" stroke="#fff" stroke-width="2"/><path d="M150 102 200 72 150 42 100 72Z" fill="#3c8f55"/><path d="M143 117h14v7l-7 6-7-6z" fill="#fff"/>
-  ${XYB.map(([x,y],i)=>{const m=l.b[i]&&man(g,l.b[i]);return m?`<g class="spot" role="button" tabindex="0" data-a="runner" data-b="${i+1}" data-i="${g.id}" aria-label="${BASE[i+1]}跑者${esc(m.name)}"><rect class="hit" x="${x-42}" y="${y-26}" width="84" height="56" fill="transparent"/><rect x="${x-38}" y="${y-19}" width="76" height="34" rx="17" fill="#ffd84d"/><text x="${x}" y="${y+4}" text-anchor="middle" font-size="16" font-weight="700" fill="#17201a">${esc([...m.name].slice(-4).join(''))}</text></g>`:`<path d="M${x} ${y-17}l11 11-11 11-11-11z" fill="#fff"/>`}).join('')}</svg>`};
+/* 進攻畫面的壘包圖：打者站在本壘，跑者在壘上 */
+const bases=g=>{const l=g.live,XYB=[[262,80],[172,28],[82,80]],b=batter(g),x=box(g).bat[b.id],nm=[...b.name].slice(0,6).join(''),big=nm.length>4?17:26,k=(l.n%l.order.length)+1,gap=b.no?String(b.no).length*17+12:0,W=nm.length*big+gap,x0=172-W/2;
+  return`<svg viewBox="0 0 344 218" role="group" aria-label="壘包與打者"><path d="M172 136 268 80 172 22 76 80Z" fill="#c4683c" stroke="#fff" stroke-width="2"/><path d="M172 112 228 80 172 46 116 80Z" fill="#3c8f55"/>
+  <circle cx="172" cy="146" r="34" fill="#c4683c"/><path d="M163 124h18v8l-9 8-9-8z" fill="#fff"/>
+  ${XYB.map(([x,y],i)=>{const m=l.b[i]&&man(g,l.b[i]);return m?`<g class="spot" role="button" tabindex="0" data-a="runner" data-b="${i+1}" data-i="${g.id}" aria-label="${BASE[i+1]}跑者${esc(m.name)}"><rect class="hit" x="${x-44}" y="${y-28}" width="88" height="56" fill="transparent"/><rect x="${x-38}" y="${y-17}" width="76" height="34" rx="17" fill="#ffd84d"/><text x="${x}" y="${y+6}" text-anchor="middle" font-size="16" font-weight="700" fill="#17201a">${esc([...m.name].slice(-4).join(''))}</text></g>`:`<path d="M${x} ${y-11}l11 11-11 11-11-11z" fill="#fff"/>`}).join('')}
+  <g ${l.all?`role="img"`:`class="spot" role="button" tabindex="0" data-a="sheet" data-s="pinch" data-i="${g.id}|0"`} aria-label="現在打擊：第 ${k} 棒${esc(b.name)}${l.all?'':'，點一下換代打'}"><rect class="hit" x="82" y="144" width="180" height="52" rx="12" fill="#fff" stroke="#17201a" stroke-width="2"/>
+  ${b.no?`<text x="${x0}" y="180" font-size="28" class="num" fill="#a8431a">${esc(b.no)}</text>`:''}<text x="${x0+gap}" y="${big>20?179:177}" font-size="${big}" font-weight="900" fill="#17201a">${esc(nm)}</text></g>
+  <text x="172" y="214" text-anchor="middle" font-size="14" fill="#fff">第 ${k} 棒，今天 ${x?.ab||0} 打數 ${x?.h||0} 安打</text>
+  <text x="38" y="164" text-anchor="middle" font-size="14" fill="#dbe9dd">出局</text><g aria-label="${l.outs} 人出局">${[0,1].map(n=>`<circle cx="${28+n*20}" cy="180" r="7" fill="${n<l.outs?'#ffd84d':'none'}" stroke="#ffd84d" stroke-width="2"/>`).join('')}</g>
+  <text x="306" y="164" text-anchor="middle" font-size="14" fill="#dbe9dd">下一棒</text><text x="306" y="185" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">${esc([...batter(g,1).name].slice(-4).join(''))}</text></svg>`};
 const undoBtn=g=>{const u=S.undo?.[g.id]?.at(-1);return`<button class="ghost" data-a="unplay" data-i="${g.id}" ${u?'':'disabled'}>復原${u?'：'+esc(u.what.slice(0,12)):''}</button>`};
 const liveView=g=>{
   const l=g.live,id=g.id,head=`<div class="board"><div class="in"><a href="#game-${id}">離開</a><div class="pts num">${sum(l.us)} : ${sum(l.them)}<br><small>我們　${esc(g.opp)}</small></div><div style="text-align:right">${l.i} 局${l.bat===l.first?'上':'下'}<br><small id="clk" class="${Date.now()-l.t0>g.mins*6e4?'late':''}">${elapsed(g)}</small></div></div></div>`;
   if(lv==='def')return`${head}<div class="stage"><div class="in"><h1 style="font-size:26px">換人和守備調整</h1><p class="dim">點球場上的位置，再選誰來守。選場上的人會互換，選替補會上場。</p>${field(g)}<div class="tools">${undoBtn(g)}<button data-a="rec">回到記錄</button></div></div></div>${sel&&selG===id?tray(g):''}`;
   const tools=x=>`<div class="tools">${undoBtn(g)}${x}<button class="ghost" data-a="sheet" data-s="half" data-i="${id}">換局</button></div>`;
   let main;
-  if(l.bat){const b=batter(g),x=b&&box(g).bat[b.id],k=(l.n%l.order.length)+1;
-    main=!b?'<p>棒次沒有人，請先到換守備安排球員。</p>':`<div class="now"><span class="jer num">${esc(b.no||'–')}</span><div><p class="dim">第 ${k} 棒　${esc(b.pos||'替補')}</p><h1>${esc(b.name)}</h1><p class="dim">今天 ${x?.ab||0} 打數 ${x?.h||0} 安打</p></div><div class="cnt"><span>出局</span>${dots(l.outs,2)}</div></div>
-    <p class="dim">${esc(recBy(g,b.id))}。下一棒 ${esc(batter(g,1).name)}</p>${bases(g)}${l.b.some(Boolean)?'<p class="dim" style="text-align:center">點跑者可以記盜壘、得分、出局或代跑</p>':''}
+  if(l.bat){const b=batter(g);
+    main=!b?'<p>棒次沒有人，請先到換守備安排球員。</p>':`${bases(g)}<p class="dim" style="text-align:center;margin-top:4px">${esc(recBy(g,b.id))}${l.b.some(Boolean)?'<br>點壘上的跑者，可記盜壘、得分、出局或代跑':''}</p>
     <div class="keys">${Object.entries(RES).map(([k,[t,c]])=>`<button class="${c}${k==='Q'?' wide':''}" data-a="hit" data-v="${k}" data-i="${id}">${k==='Q'?'上壘了，但不確定是安打還是失誤':t}</button>`).join('')}</div>
     ${tools(`${l.all?'':`<button class="ghost" data-a="sheet" data-s="pinch" data-i="${id}|0">代打</button>`}<button class="ghost" data-a="defend" data-i="${id}">換守備</button>`)}`}
   else{const q=at(g,'投手'),x=q&&box(g).pit[q.id];
