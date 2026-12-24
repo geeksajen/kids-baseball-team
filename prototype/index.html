@@ -101,6 +101,9 @@ dialog form{padding:20px}
 .tools{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 table{border-collapse:collapse;width:100%;font-size:14px;margin-top:10px}th,td{border-top:1px solid var(--line);padding:8px 3px;text-align:center}th{font-size:13px;color:var(--dim);font-weight:500}th:first-child,td:first-child{text-align:left;font-weight:700}
 .claims button{font-weight:400}.claims .me{background:var(--btn);color:var(--btnink)}.claims .no{border-style:dashed}
+.pill{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;outline:0;transition:transform .35s ease-out;-webkit-tap-highlight-color:transparent}.pill.drag{transition:none;cursor:grabbing}.pill rect{fill:#ffd84d;stroke:#17201a;stroke-width:1.5}.pill.bat rect{fill:#fff}.pill.pk rect,.pill:focus-visible rect{stroke:#17201a;stroke-width:4}.pill.drag rect{stroke-width:3}
+.zone rect{fill:#124d2e;stroke:#fff;stroke-width:2;stroke-dasharray:5 5}.zone.over rect{fill:#5fa877;stroke-dasharray:none}.zone{outline:0}.zone:focus-visible rect{stroke-width:4}.zone text{fill:#fff;font-weight:700;font-size:16px}
+#advsvg,#advsvg *{touch-action:none}#advsvg{max-width:440px}.advgo{display:grid;grid-template-columns:auto 1fr;gap:10px;margin-top:10px}.advgo button{min-height:60px;font-size:18px}
 body.onlive nav{display:none}body.picking .board{position:static}body.onlive{padding-bottom:24px}body.onlive.picking{padding-bottom:70vh}
 @media(min-width:800px){.stage .in{max-width:620px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -319,13 +322,46 @@ const bases=g=>{const l=g.live,XYB=[[262,80],[172,28],[82,80]],b=batter(g),x=box
   <text x="172" y="214" text-anchor="middle" font-size="14" fill="#fff">第 ${k} 棒，今天 ${x?.ab||0} 打數 ${x?.h||0} 安打</text>
   <text x="38" y="164" text-anchor="middle" font-size="14" fill="#dbe9dd">出局</text><g aria-label="${l.outs} 人出局">${[0,1].map(n=>`<circle cx="${28+n*20}" cy="180" r="7" fill="${n<l.outs?'#ffd84d':'none'}" stroke="#ffd84d" stroke-width="2"/>`).join('')}</g>
   <text x="306" y="164" text-anchor="middle" font-size="14" fill="#dbe9dd">下一棒</text><text x="306" y="185" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">${esc([...batter(g,1).name].slice(-4).join(''))}</text></svg>`};
+/* 打擊後的推進畫面：每個人先滑到預測位置，再拖拉修正。pend.d[k]：k 0 是打者、1~3 是原本壘上的人 */
+const SPOT={1:[286,150],2:[172,50],3:[58,150]};
+const advWho=g=>[batter(g).id,...g.live.b].map((id,k)=>id?{k,m:man(g,id)}:null).filter(Boolean);
+const advPos=(k,d)=>{const v=d[k];if(v>0&&v<4)return SPOT[v];const same=d.map((x,i)=>x===v?i:-1).filter(i=>i>=0).sort((a,b)=>b-a),n=same.indexOf(k);return v===4?[[130,214][n%2],[294,342][n>>1]]:[42,294+n*(same.length>2?24:48)]};
+const advText=(g,d)=>{const n=d.filter(v=>v===4).length,o=d.filter(v=>v===0).length,t=g.live.outs+o;return`${n?`得 ${n} 分`:'沒有得分'}，${o?`多 ${o} 人出局，共 ${t} 人`:`${t} 人出局`}`};
+const advView=g=>{const{res,d}=pend,Z=[[1,'一壘'],[2,'二壘'],[3,'三壘']];
+  return`<h1 style="font-size:26px">${esc(batter(g).name)}　${RES[res][0]}</h1><p class="dim">位置不對時，把球員拖到實際的地方。</p>
+  <svg id="advsvg" viewBox="0 0 344 370" role="group" aria-label="跑者推進"><path d="M172 238 286 150 172 50 58 150Z" fill="#c4683c" stroke="#fff" stroke-width="2.5"/><path d="M172 206 240 150 172 92 104 150Z" fill="#3c8f55"/>
+  ${Z.map(([v,t])=>{const[x,y]=SPOT[v];return`<g class="zone" role="button" tabindex="0" data-a="zone" data-z="${v}" aria-label="移到${t}"><rect x="${x-46}" y="${y-28}" width="92" height="56" rx="14"/><text x="${x}" y="${y+6}" text-anchor="middle">${t}</text></g>`}).join('')}
+  <g class="zone" role="button" tabindex="0" data-a="zone" data-z="4" aria-label="回本壘得分"><rect x="86" y="242" width="172" height="126" rx="14"/><text x="172" y="263" text-anchor="middle">本壘得分</text></g><path d="M163 222h18v9l-9 9-9-9z" fill="#fff"/>
+  <g class="zone" role="button" tabindex="0" data-a="zone" data-z="0" aria-label="出局"><rect x="1" y="242" width="82" height="126" rx="14"/><text x="42" y="263" text-anchor="middle">出局</text></g>
+  ${advWho(g).map(({k,m})=>{const[x,y]=pend.fresh?(k?SPOT[k]:[172,240]):advPos(k,d);return`<g class="pill${k?'':' bat'}${pend.pick===k?' pk':''}" role="button" tabindex="0" data-k="${k}" style="transform:translate(${x}px,${y}px)" aria-label="${esc(m.name)}，現在${BASE[d[k]]}。拖曳，或點一下再點目的地"><rect x="-39" y="-22" width="78" height="44" rx="14"/><text y="-2" text-anchor="middle" font-size="16" font-weight="900" fill="#17201a">${esc([...m.name].slice(-4).join(''))}</text><text y="15" text-anchor="middle" font-size="13" fill="#17201a">${k?'原'+BASE[k]:'打者'}</text></g>`}).join('')}</svg>
+  <p id="advsum" style="text-align:center;font-weight:700" aria-live="polite">${advText(g,d)}</p><div class="advgo"><button class="ghost" data-a="advno">取消</button><button data-a="advok" data-i="${g.id}">記下來</button></div>`};
+const paintAdv=()=>{const g=gm(pend.id);for(const e of $$('#advsvg .pill')){const k=+e.dataset.k,[x,y]=advPos(k,pend.d);e.classList.remove('drag');e.classList.toggle('pk',pend.pick===k);e.style.transform=`translate(${x}px,${y}px)`;e.setAttribute('aria-label',`${man(g,k?g.live.b[k-1]:batter(g).id).name}，現在${BASE[pend.d[k]]}。拖曳，或點一下再點目的地`)}$('#advsum').textContent=advText(g,pend.d)};
+/* 放到新位置；前面的人會自動往前讓，後面的人自動退回，跑者不能互相超越 */
+const place=(k,v)=>{
+  const g=gm(pend.id),d=[...pend.d],nm=k?man(g,g.live.b[k-1]).name:batter(g).name;
+  if(v&&v<k){toast(`${nm}原本就在${BASE[k]}，不能退到${BASE[v]}`);paintAdv();return}
+  d[k]=v;
+  if(v){let p=v;for(let i=k+1;i<4;i++)if(d[i]){if(d[i]<=p&&p<4)d[i]=p+1;else if(p===4)d[i]=4;p=d[i]}
+    p=v;for(let i=k-1;i>=0;i--)if(d[i]){if(d[i]>=p&&p<4){d[i]=p-1;if(d[i]<Math.max(1,i)){toast(`${BASE[v]}這樣會擠到後面的跑者，請先移動後面的人`);paintAdv();return}}p=d[i]}}
+  pend.d=d;pend.pick=null;paintAdv()};
+document.addEventListener('pointerdown',e=>{
+  const el=e.target.closest?.('.pill');if(!el||e.button||!pend||$('.pill.drag'))return;
+  e.preventDefault();const svg=$('#advsvg'),k=+el.dataset.k,pt=ev=>new DOMPoint(ev.clientX,ev.clientY).matrixTransform(svg.getScreenCTM().inverse()),a=pt(e),[x0,y0]=advPos(k,pend.d);let moved=false,z=null;
+  svg.append(el);el.setPointerCapture(e.pointerId);
+  const find=p=>{if(p.y>236)return p.x<85?0:p.x<275?4:null;let best=null,m=78;for(const v of[1,2,3]){const q=Math.hypot(p.x-SPOT[v][0],p.y-SPOT[v][1]);if(q<m){m=q;best=v}}return best};
+  const move=ev=>{if(ev.pointerId!==e.pointerId)return;const p=pt(ev),dx=p.x-a.x,dy=p.y-a.y;if(!moved&&Math.hypot(dx,dy)<7)return;moved=true;el.classList.add('drag');el.style.transform=`translate(${x0+dx}px,${y0+dy}px)`;z=find({x:x0+dx,y:y0+dy});$$('#advsvg .zone').forEach(q=>q.classList.toggle('over',z!==null&&+q.dataset.z===z))};
+  const end=ev=>{if(ev.pointerId!==e.pointerId)return;el.removeEventListener('pointermove',move);el.removeEventListener('pointerup',end);el.removeEventListener('pointercancel',end);$$('#advsvg .zone').forEach(q=>q.classList.remove('over'));
+    if(!pend)return;if(ev.type==='pointerup'&&!moved){pend.pick=pend.pick===k?null:k;paintAdv()}else if(ev.type==='pointerup'&&z!==null&&z!==pend.d[k])place(k,z);else paintAdv()};
+  el.addEventListener('pointermove',move);el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end)});
+document.addEventListener('keydown',e=>{const el=e.target.closest?.('.pill,.zone');if(!el||!pend||(e.key!=='Enter'&&e.key!==' '))return;e.preventDefault();if(el.matches('.pill')){const k=+el.dataset.k;pend.pick=pend.pick===k?null:k;paintAdv()}else ACT.zone(el.dataset)});
 const undoBtn=g=>{const u=S.undo?.[g.id]?.at(-1);return`<button class="ghost" data-a="unplay" data-i="${g.id}" ${u?'':'disabled'}>復原${u?'：'+esc(u.what.slice(0,12)):''}</button>`};
 const liveView=g=>{
   const l=g.live,id=g.id,head=`<div class="board"><div class="in"><a href="#game-${id}">離開</a><div class="pts num">${sum(l.us)} : ${sum(l.them)}<br><small>我們　${esc(g.opp)}</small></div><div style="text-align:right">${l.i} 局${l.bat===l.first?'上':'下'}<br><small id="clk" class="${Date.now()-l.t0>g.mins*6e4?'late':''}">${elapsed(g)}</small></div></div></div>`;
   if(lv==='def')return`${head}<div class="stage"><div class="in"><h1 style="font-size:26px">換人和守備調整</h1><p class="dim">點球場上的位置，再選誰來守。選場上的人會互換，選替補會上場。</p>${field(g)}<div class="tools">${undoBtn(g)}<button data-a="rec">回到記錄</button></div></div></div>${sel&&selG===id?tray(g):''}`;
   const tools=x=>`<div class="tools">${undoBtn(g)}${x}<button class="ghost" data-a="sheet" data-s="half" data-i="${id}">換局</button></div>`;
   let main;
-  if(l.bat){const b=batter(g);
+  if(pend?.id===id)main=advView(g);
+  else if(l.bat){const b=batter(g);
     main=!b?'<p>棒次沒有人，請先到換守備安排球員。</p>':`${bases(g)}<p class="dim" style="text-align:center;margin-top:4px">${esc(recBy(g,b.id))}${l.b.some(Boolean)?'<br>點壘上的跑者，可記盜壘、得分、出局或代跑':''}</p>
     <div class="keys">${Object.entries(RES).map(([k,[t,c]])=>`<button class="${c}${k==='Q'?' wide':''}" data-a="hit" data-v="${k}" data-i="${id}">${k==='Q'?'上壘了，但不確定是安打還是失誤':t}</button>`).join('')}</div>
     ${tools(`${l.all?'':`<button class="ghost" data-a="sheet" data-s="pinch" data-i="${id}|0">代打</button>`}<button class="ghost" data-a="defend" data-i="${id}">換守備</button>`)}`}
@@ -479,10 +515,6 @@ Object.assign(SH,{
     <p class="note">${at(g,'投手')?`先發投手是${esc(at(g,'投手').name)}。`:'還沒安排投手，開始後也可以再排。'}${n<9?`目前只有 ${n} 人排了守位。`:''}</p>${foot('開始計時')}`},
    id=>{const f=ck('st-first')[0],all=ck('st-all')[0]==='1',g0=gm(id);if(!f)return toast('請選先攻或後攻');if(!all&&!g0.roster.some(r=>r.pos))return toast('還沒有人排守位，請先排守位，或選輪流打');
     const g=clone(g0);E.start(g,f==='1',all);S.undo[id]=[];put('games',id,g,`比賽開始（對 ${g.opp}）`);shut();lv='rec';location.hash='live-'+id}],
-  adv:[id=>{const g=gm(id),l=g.live,d=E.guess(g,pend),b=batter(g),W=[[b.id,b.name+'（打者）',0],...l.b.map((x,i)=>[x,x&&man(g,x).name+`（${BASE[i+1]}）`,i+1])].filter(x=>x[0]);
-    return`<h2>${esc(b.name)}：${RES[pend][0]}</h2><p class="dim">已經先幫你推進，和實際不同再改。</p>${W.reverse().map(([,t,k])=>`<fieldset><legend>${esc(t)}</legend><div class="chips">${[1,2,3,4,0].filter(v=>v===0||(k===0?true:v>=k)).map(v=>radio('ad'+k,v,k===v&&k?'留在'+BASE[v]:v===4?'得分':BASE[v],d[k]===v)).join('')}</div></fieldset>`).join('')}${foot('記下來')}`},
-   id=>{const d=[0,1,2,3].map(k=>{const v=ck('ad'+k)[0];return v===undefined?null:+v}),on=d.filter(v=>v>0&&v<4),dup=on.find((v,i)=>on.indexOf(v)!==i);if(dup)return toast(`${BASE[dup]}有兩個人，請調整`);
-    const g=gm(id),res=pend,n=d.filter(v=>v===4).length;if(d.filter(v=>v===0).length>3-g.live.outs)return toast('出局數超過三個，請調整');shut();act(id,`${batter(g).name} ${RES[res][0]}${n?`，得 ${n} 分`:''}`,g=>E.ab(g,res,d))}],
   run:[k=>{const[id,b]=k.split('|'),g=gm(id),m=man(g,g.live.b[b-1]),bench=g.roster.some(r=>!r.pos&&r.id!==m.id&&!g.live.b.includes(r.id));return`<h2>${esc(m.name)}在${BASE[b]}</h2><div class="cand" style="display:grid;gap:8px;margin-top:12px">${[['sb',+b===3?'盜回本壘':'盜壘成功'],...(+b<3?[['adv','往前一個壘包（暴投、失誤等）']]:[]),['home','回本壘得分'],['out','跑壘出局']].map(([v,t])=>`<button type="button" data-a="runact" data-v="${v}" data-i="${k}">${t}</button>`).join('')}${bench?`<button type="button" data-a="sheet" data-s="pinch" data-i="${id}|${b}">換代跑</button>`:''}</div>${foot()}`},()=>{}],
   pinch:[k=>{const[id,b]=k.split('|'),g=gm(id),y=+b?man(g,g.live.b[b-1]):batter(g),L=g.roster.filter(r=>!r.pos&&r.id!==y.id&&!g.live.b.includes(r.id));return`<h2>${+b?'代跑':'代打'}：換下${esc(y.name)}</h2><p class="dim">${g.live.all?'只替這次跑壘，棒次不變。':`上場的人會接手第 ${g.live.order.indexOf(y.id)+1} 棒${y.pos?`和${esc(y.pos)}`:''}。`}</p>${L.length?`<div class="chips">${L.map(r=>radio('pin',r.id,esc(`${r.no?'#'+r.no+' ':''}${r.name}`)+(r.off?'（曾換下）':''),false)).join('')}</div>${foot('換人')}`:`<p class="note">目前沒有替補球員。</p>${foot()}`}`},
    k=>{const[id,b]=k.split('|'),v=ck('pin')[0];if(!v)return toast('請選上場的人');const y0=+b?gm(id).live.b[b-1]:batter(gm(id)).id;shut();act(id,`${man(gm(id),v).name}${+b?'代跑':'代打'}`,g=>{const x=man(g,v),y=man(g,y0);if(g.live.all){g.live.b[b-1]=x.id;E.add(g,{k:'sub',a:x.id,c:y.id,pos:'代跑'})}else E.sub(g,x,y,y.pos)})}],
@@ -506,6 +538,8 @@ for(const t of['input','change'])sheet.addEventListener(t,syncTime);
 sheet.addEventListener('submit',e=>{e.preventDefault();if(cur)SH[cur.n][1](cur.id)});
 
 /* ---------- 拖拉調整棒次 ---------- */
+/* 拖拉時不讓瀏覽器當成捲動，否則快速放開後，下一次點擊會被吃掉 */
+document.addEventListener('touchstart',e=>{if(e.target.closest?.('.grip,.pill'))e.preventDefault()},{passive:false});
 const moveTo=(id,rid,to)=>{const n=gm(id).roster.find(r=>r.id===rid).name;editGame(id,g=>{const i=g.roster.findIndex(r=>r.id===rid);g.roster.splice(to,0,...g.roster.splice(i,1))},'調整棒次');toast(`${n}改為第 ${to+1} 棒`)};
 document.addEventListener('pointerdown',e=>{
   const h=e.target.closest('.grip');if(!h||e.button||document.body.classList.contains('dragging'))return;
@@ -554,7 +588,12 @@ const ACT={
   rec:()=>{lv='rec';endPick();render();toBoard()},
   defend:d=>{lv='def';endPick();render();showField()},
   newp:d=>{lv='def';quick=true;steps=[];still=false;sel='投手';selG=d.i;render();showField()},
-  hit:d=>{const g=gm(d.i);if(g.live.b.some(Boolean)&&!(d.v==='HR'||d.v==='K')){pend=d.v;open('adv',d.i)}else{const x=E.guess(g,d.v),n=x.filter(v=>v===4).length;act(d.i,`${batter(g).name} ${RES[d.v][0]}${n?`，得 ${n} 分`:''}`,g=>E.ab(g,d.v,x))}},
+  hit:d=>{const g=gm(d.i),x=E.guess(g,d.v);
+    if(g.live.b.some(Boolean)&&!['HR','K','BB','HP'].includes(d.v)){pend={id:d.i,res:d.v,d:x,pick:null,fresh:true};render();toBoard();$('#toast').classList.remove('on');pend.fresh=false;$('#advsvg').getBoundingClientRect();requestAnimationFrame(()=>pend&&paintAdv())}
+    else{const n=x.filter(v=>v===4).length;act(d.i,`${batter(g).name} ${RES[d.v][0]}${n?`，得 ${n} 分`:''}`,g=>E.ab(g,d.v,x))}},
+  zone:d=>{if(pend?.pick===null)return toast('先點球員，再點要去的地方；也可以直接拖');place(pend.pick,+d.z)},
+  advno:()=>{pend=null;render()},
+  advok:d=>{const{res,d:x}=pend,g=gm(d.i),n=x.filter(v=>v===4).length;if(x.filter(v=>v===0).length>3-g.live.outs)return toast('出局數超過三個，請調整');pend=null;act(d.i,`${batter(g).name} ${RES[res][0]}${n?`，得 ${n} 分`:''}`,g=>E.ab(g,res,x))},
   runner:d=>open('run',d.i+'|'+d.b),
   runact:d=>{const[id,b]=d.i.split('|'),g=gm(id),n=man(g,g.live.b[b-1]).name;if(act(id,`${n} ${{sb:'盜壘成功',adv:'前進一個壘包',home:'得分',out:'跑壘出局'}[d.v]}`,g=>E.runner(g,+b,d.v))===false)toast('前面的壘包有人，請先移動前面的跑者');else shut()},
   pitch:d=>{let end;const t={strike:'好球',ball:'壞球',foul:'界外球',hbp:'觸身球'}[d.v],c=gm(d.i).live.c;act(d.i,d.v==='ball'&&c[0]===3?'四壞球保送':d.v==='strike'&&c[1]===2?'三振':t,g=>{E.pitch(g,d.v)})},
@@ -594,13 +633,13 @@ document.addEventListener('keydown',e=>{const b=e.target.closest?.('.spot');if(b
 document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='role'){S.role=t.value;endPick();save();render();toast(`現在以${t.selectedOptions[0].text}的身分查看`)}});
 document.addEventListener('submit',e=>{if(e.target.id!=='gate')return;e.preventDefault();if(val('pass')!==S.team.pass)return toast('通行碼不正確');S.nick=val('nick');S.in=true;save();location.hash='games';render()});
-addEventListener('hashchange',()=>{if(dlg.open)shut();if(location.hash!=='#game-'+selG)endPick();lv='rec';quick=false;render();toBoard();if($('#tray'))showField()});
+addEventListener('hashchange',()=>{if(dlg.open)shut();if(location.hash!=='#game-'+selG)endPick();lv='rec';quick=false;pend=null;render();toBoard();if($('#tray'))showField()});
 
 setInterval(()=>{const e=$('#clk'),g=e&&gm(location.hash.slice(6));if(g?.live){e.textContent=elapsed(g);e.classList.toggle('late',Date.now()-g.live.t0>g.mins*6e4)}},5000);
 /* 頁面更新時保留填到一半的表單 */
 const hot=window.claude?.hot,vals=()=>$$('#sheet [id]').filter(e=>/INPUT|SELECT|TEXTAREA/.test(e.tagName)).map(e=>[e.id,/checkbox|radio/.test(e.type)?e.checked:e.value]);
-hot?.snapshot?.(()=>cur?{cur,parsed,vals:vals()}:{});
-const start=d=>{render();if(d?.cur&&SH[d.cur.n])try{parsed=d.parsed||[];open(d.cur.n,d.cur.id);for(const[i,v]of d.vals||[]){const e=document.getElementById(i);if(e)/checkbox|radio/.test(e.type)?e.checked=v:e.value=v}syncTime()}catch{if(dlg.open)shut()}};
+hot?.snapshot?.(()=>cur?{cur,parsed,vals:vals()}:{pend});
+const start=d=>{if(d?.pend&&gm(d.pend.id)?.status==='live')pend={...d.pend,pick:null};render();if(d?.cur&&SH[d.cur.n])try{parsed=d.parsed||[];open(d.cur.n,d.cur.id);for(const[i,v]of d.vals||[]){const e=document.getElementById(i);if(e)/checkbox|radio/.test(e.type)?e.checked=v:e.value=v}syncTime()}catch{if(dlg.open)shut()}};
 hot?.ready?hot.ready(start):start(hot?.data);
 }
 </script>
