@@ -1,0 +1,5 @@
+node_modules
+dist
+*.log
+.firebase
+dist-e2e

@@ -1,0 +1,95 @@
+import { onAuthStateChanged, onIdTokenChanged, type User } from 'firebase/auth';
+import { collection, doc, onSnapshot, query, where, type DocumentData, type Query } from 'firebase/firestore';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { anonymous, auth, db } from './firebase';
+import { byNo, sha256, type Player, type Staff, type Team } from './model';
+import { claim, join, type Who } from './ops';
+
+/* 這支手機記得的東西：進場資料，以及孩子的短碼（資料庫只有雜湊值，查不回來） */
+const load = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? '') as T; } catch { return d; } };
+const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 無痕模式不能存，仍可使用 */ } };
+export const me = { get: () => load<{ nick: string; pass: string } | null>('kbt-me', null), set: (v: { nick: string; pass: string }) => save('kbt-me', v) };
+export const codes = {
+  get: () => load<Record<string, string>>('kbt-codes', {}),
+  add: (pid: string, code: string) => save('kbt-codes', { ...codes.get(), [pid]: code }),
+  drop: (pid: string) => { const c = codes.get(); delete c[pid]; save('kbt-codes', c); },
+};
+export const forget = () => { localStorage.removeItem('kbt-me'); localStorage.removeItem('kbt-codes'); };
+
+type Phase = 'loading' | 'error' | 'setup' | 'gate' | 'in';
+export interface Session {
+  phase: Phase; user: User | null; google: boolean; staff: Staff | null; isStaff: boolean; isAdmin: boolean;
+  member: { nick: string; pass: string } | null; who: Who; team: Team | null; players: Player[] | null; kids: string[];
+  canEdit: (id: string) => boolean;
+}
+export const Ctx = createContext<Session>(null as unknown as Session);
+export const useS = () => useContext(Ctx);
+
+/** 監聽一份文件。undefined 是讀取中，null 是不存在，'denied' 是沒有權限 */
+export function useDocData<T>(path: string | null, key = ''): T | null | undefined | 'denied' {
+  const [v, set] = useState<{ k: string; d: T | null | 'denied' }>(), k = `${path}|${key}`;
+  useEffect(() => {
+    if (!path) return;
+    // 還沒被伺服器確認的寫入先不算數，否則會搶先去讀還沒有權限的資料
+    return onSnapshot(doc(db, path), { includeMetadataChanges: true }, s => { if (!s.metadata.hasPendingWrites) set({ k, d: s.exists() ? (s.data() as T) : null }); }, () => set({ k, d: 'denied' }));
+  }, [path, k]);
+  return v?.k === k ? v.d : undefined;
+}
+export function useList<T>(make: (() => Query<DocumentData>) | null, key: string): (T & { id: string })[] | null {
+  const [v, set] = useState<{ k: string; d: (T & { id: string })[] }>();
+  useEffect(() => {
+    if (!make) return;
+    return onSnapshot(make(), s => set({ k: key, d: s.docs.map(d => ({ id: d.id, ...(d.data({ serverTimestamps: 'estimate' }) as T) })) }), e => { console.warn(key, e.code); set({ k: key, d: [] }); });
+    // key 已經代表查詢內容
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, !make]);
+  return v?.k === key ? v.d : null;
+}
+
+/** 目前仍有效的家庭連結；隊務重發時會立刻失效 */
+function useKids(uid: string, on: boolean) {
+  const kids = useList<{ code: string }>(on ? () => collection(db, 'members', uid, 'kids') as unknown as Query<DocumentData> : null, `kids|${uid}|${on}`);
+  const [ok, set] = useState<Record<string, boolean>>({}), sig = (kids ?? []).map(k => k.id + k.code).join();
+  useEffect(() => {
+    let dead = false; const off: (() => void)[] = []; set({});
+    for (const k of kids ?? []) void sha256(k.code).then(h => {
+      if (!dead) off.push(onSnapshot(doc(db, 'links', h), s => set(o => ({ ...o, [k.id]: s.data()?.pid === k.id })), () => set(o => ({ ...o, [k.id]: false }))));
+    });
+    return () => { dead = true; off.forEach(f => f()); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig]);
+  return (kids ?? []).map(k => k.id).filter(id => ok[id]);
+}
+
+export function useSession(): Session {
+  const [user, setUser] = useState<User | null>(null), [failed, setFailed] = useState(false), [, tick] = useState(0);
+  useEffect(() => {
+    const a = onAuthStateChanged(auth, u => { setUser(u); if (!u) anonymous().catch(() => setFailed(true)); });
+    const b = onIdTokenChanged(auth, () => tick(n => n + 1)); // 匿名升級成 Google 時 uid 不變，要重新整理畫面
+    return () => { a(); b(); };
+  }, []);
+  const uid = user?.uid ?? '', isGoogle = !!user && !user.isAnonymous;
+  const ready = useDocData(uid && 'public/app', uid);
+  const staffDoc = useDocData<Staff>(uid ? `staff/${uid}` : null), memberDoc = useDocData<{ nick: string; pass: string }>(uid ? `members/${uid}` : null);
+  const staff = staffDoc && staffDoc !== 'denied' && staffDoc.status === 'active' ? staffDoc : null;
+  const member = memberDoc && memberDoc !== 'denied' ? memberDoc : null, known = staffDoc !== undefined && memberDoc !== undefined;
+  const team = useDocData<Team>(ready && known && (staff || member) ? 'team/main' : null, `${uid}|${staff?.role}|${member?.pass}`);
+  const on = !!team && team !== 'denied';
+
+  // 換了身分（例如登入 Google）時，用這支手機記得的通行碼自動進場
+  const [tried, setTried] = useState(''), stored = me.get(), auto = !!ready && known && !member && !!stored && tried !== uid;
+  useEffect(() => { if (auto && stored) join(db, uid, stored.nick, stored.pass).catch(() => {}).finally(() => setTried(uid)); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [auto, uid]);
+
+  const isStaff = !!staff, players = useList<Omit<Player, 'id'>>(on ? () => isStaff ? query(collection(db, 'players')) : query(collection(db, 'players'), where('status', 'in', ['active', 'left'])) : null, `players|${uid}|${on}|${isStaff}`) as Player[] | null;
+  const kids = useKids(uid, on);
+  useEffect(() => { // 換身分後把孩子帶過來
+    if (on) for (const [pid, code] of Object.entries(codes.get())) claim(db, uid, code).then(x => { if (!x) codes.drop(pid); }).catch(() => {});
+  }, [on, uid]);
+
+  const phase: Phase = failed || ready === 'denied' ? 'error' : !user || ready === undefined || !known ? 'loading' : ready === null ? 'setup' : on ? 'in'
+    : (auto || ((staff || member) && team === undefined)) ? 'loading' : 'gate';
+  return {
+    phase, user, google: isGoogle, staff, isStaff, isAdmin: staff?.role === 'admin', member, team: on ? team : null, kids,
+    who: { uid, nick: staff?.name ?? member?.nick ?? '' }, players: players && [...players].sort(byNo), canEdit: id => isStaff || kids.includes(id),
+  };
+}
