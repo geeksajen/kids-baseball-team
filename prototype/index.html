@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>少棒球隊紀錄簿原型</title>
-<meta name="claude:search" content="少年棒球隊管理系統的可操作原型。可以登錄球員、建立比賽、貼上 LINE 接龍來設定出賽名單、加入支援學長，並切換不同身分看畫面。比賽中可以記錄打擊、投球數、跑壘和換人，並自動算出比分和本場數據。Youth baseball team roster and lineup app prototype.">
+<meta name="claude:search" content="少年棒球隊管理系統的可操作原型。可以登錄球員、建立比賽、貼上 LINE 接龍來設定出賽名單、加入支援學長，並切換不同身分看畫面。比賽中可以記錄打擊、投球數、跑壘和換人，並自動算出比分、個人球員卡、里程碑和球隊數據。Youth baseball team roster and lineup app prototype.">
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Graduate&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#11160f);--ink:light-dark(#17201a,#eef2ea);--dim:light-dark(#566057,#a6b1a5);--line:light-dark(#d9ddd5,#333c32);--soft:light-dark(#f3f1ea,#1c231b);--field:light-dark(#17603a,#0f452a);--clay:#c4683c;--red:light-dark(#c01f2b,#ff7b7f);--btn:light-dark(#17201a,#eef2ea);--btnink:light-dark(#fff,#11160f)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#11160f);--ink:light-dark(#17201a,#eef2ea);--dim:light-dark(#566057,#a6b1a5);--line:light-dark(#d9ddd5,#333c32);--soft:light-dark(#f3f1ea,#1c231b);--field:light-dark(#17603a,#0f452a);--clay:#c4683c;--red:light-dark(#c01f2b,#ff7b7f);--us:light-dark(#1f6fc4,#4a90e2);--them:light-dark(#c4683c,#cf7448);--onus:light-dark(#fff,#0b1520);--btn:light-dark(#17201a,#eef2ea);--btnink:light-dark(#fff,#11160f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip;padding-bottom:84px}
@@ -71,7 +71,7 @@ fieldset{border:0;padding:0;margin:14px 0 0}legend{font-weight:700;font-size:14p
 .sum{font-weight:700}.sum:empty{display:none}[hidden]{display:none!important}
 .note{background:var(--soft);border-radius:8px;padding:12px 14px;margin-top:12px}
 nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);z-index:5}
-nav .in{display:grid;grid-template-columns:repeat(3,1fr);max-width:560px}
+nav .in{display:grid;grid-template-columns:repeat(4,1fr);max-width:560px}
 nav a{display:grid;place-items:center;min-height:60px;text-decoration:none;color:var(--dim);font-weight:700}
 nav a[aria-current]{color:var(--ink);box-shadow:inset 0 4px var(--clay)}
 dialog{border:0;border-radius:14px;padding:0;width:min(600px,calc(100vw - 20px));max-height:90dvh;background:var(--bg);color:var(--ink)}
@@ -86,6 +86,17 @@ dialog form{padding:20px}
 .board .in{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding-block:8px}
 .board .pts{font-size:30px;line-height:1.1;text-align:center}.board small{font-size:13px;color:#dbe9dd;font-family:"Noto Sans TC",sans-serif}
 .board a{color:#fff}.late{color:#ffd84d;font-weight:700}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}.figs.four{grid-template-columns:repeat(4,minmax(0,1fr))}.figs b{display:block;font-size:clamp(28px,8vw,40px);line-height:1.1;font-weight:400}.figs span{font-size:14px;color:#dbe9dd}
+.card{display:grid;grid-template-columns:132px minmax(0,1fr);gap:16px;align-items:center}.hero .card svg{width:100%;max-width:none}@media(min-width:800px){.hero .solo{grid-template-columns:minmax(0,1fr)!important}.card{grid-template-columns:200px minmax(0,1fr)}.hero .figs{max-width:560px}}
+.span{display:flex;gap:6px;flex-wrap:wrap}.hero .span button{background:transparent;color:#fff;border-color:#ffffff99;font-weight:500}.hero .span button[aria-pressed=true]{background:#fff;color:#14331f}
+.pas{display:grid;grid-template-columns:104px minmax(0,1fr);gap:10px;align-items:center}.cells{display:flex;flex-wrap:wrap;gap:4px}.cells span,.key i{border:1.5px solid var(--line);border-radius:6px;padding:4px 7px;font-size:14px;font-style:normal}.cells .on,.key .on{background:var(--us);border-color:var(--us);color:var(--onus);font-weight:700}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--dim);margin-top:8px;align-items:center}.key i{display:inline-block;width:14px;height:14px;padding:0;border-radius:3px;margin-right:6px;vertical-align:-2px}.key .them{background:var(--them);border-color:var(--them)}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:2px 12px;margin:10px 0 0}.facts div{border-top:1px solid var(--line);padding:8px 0}.facts dt{font-size:14px;color:var(--dim)}.facts dd{margin:0;font-size:24px}
+.runs{display:grid;grid-template-columns:minmax(0,112px) minmax(0,1fr) 40px;gap:10px;align-items:center;width:100%}.bars{display:grid;gap:2px}.bars div{display:flex;align-items:center;gap:6px;height:18px;font-size:14px}.bars i{height:16px;border-radius:0 4px 4px 0;background:var(--us);flex:none;width:calc((100% - 34px)*var(--v))}.bars .them{background:var(--them)}
+li>button.plain{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:block}li>button.plain:focus-visible{outline:3px solid var(--clay)}
+.mile{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}.goal{background:light-dark(#fff1c2,#4a3c10);border-radius:8px;padding:12px 14px;margin-top:10px;font-weight:700}
+.wide{overflow-x:auto}.wide table{min-width:600px}.wide th:first-child,.wide td:first-child{position:sticky;left:0;background:var(--bg);z-index:1;min-width:84px}.wide th button{all:unset;cursor:pointer;padding:10px 4px;white-space:nowrap}.wide th button:focus-visible{outline:3px solid var(--clay)}.wide th[aria-sort=descending]{color:var(--ink);font-weight:900}.wide td a{color:inherit}
+.stars{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 20px}.stars div{border-top:1px solid var(--line);padding:10px 0}.stars b{display:block;font-size:19px}.stars a{color:inherit}h2+.stars{margin-top:12px}
 .dots{letter-spacing:2px;color:#ffd84d}
 .stage{background:var(--field);color:#fff;padding-block:14px}.stage .dim{color:#dbe9dd}
 .stage button{color:#17201a;background:#fff;border-color:#fff}.stage button.ghost{background:transparent;color:#fff;border-color:#ffffff99}
@@ -114,7 +125,7 @@ body.onlive nav{display:none}body.picking .board{position:static}body.onlive{pad
 <select id="role"><option value="visitor">訪客</option><option value="family">家庭（家長）</option><option value="staff">隊務（教練）</option><option value="admin">管理員</option></select>
 <span>內容都是虛構，請勿輸入真實資料</span></div></div>
 <main id="app"></main>
-<nav id="nav" aria-label="主要頁面"><div class="in"><a href="#games">比賽</a><a href="#players">球員</a><a href="#more">更多</a></div></nav>
+<nav id="nav" aria-label="主要頁面"><div class="in"><a href="#games">比賽</a><a href="#players">球員</a><a href="#stats">數據</a><a href="#more">更多</a></div></nav>
 <dialog id="dlg"><form id="sheet" novalidate></form></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
@@ -149,7 +160,7 @@ const seed=()=>{
 };
 let S;
 /* 舊資料補上一場進行中的範例比賽，只做一次 */
-const upgrade=()=>{if(S.v>=2)return;S.v=2;S.undo={};if(S.players.length>=10)S.games.push(demo());save()};
+const upgrade=()=>{if(S.v>=3)return;if(!(S.v>=2)){S.undo={};if(S.players.length>=10)S.games.push(demo())}S.v=3;if([1,2,3,4,5,6,7,8,9,10].every(n=>pl('p'+n)))S.games.push(...pastGames());save()};
 const load=()=>{try{const x=JSON.parse(localStorage.getItem(KEY));if(x?.players&&x.games){for(const g of x.games)for(const r of g.roster)if(r.pos==="替補")r.pos="";return x}}catch{}return seed()};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 S=load();
@@ -242,6 +253,61 @@ const demo=()=>{
   A('H1');E.runner(g,1,'sb');A('GO');A('H1');A('H2');A('K');A('FO');
   T('strike','ball','foul','strike','ball','ball',['play','h'],'ball','strike',['play','out',1],'strike','strike','foul','strike');
   A('BB');A('FO');return g};
+/* 過去的範例比賽：用固定亂數跑引擎，讓數據頁有內容可看 */
+const pastGames=()=>{
+  const now=new Date(),ago=n=>iso(new Date(now.getFullYear(),now.getMonth(),now.getDate()-n)),y=termOf(iso(now));
+  const sim=(id,date,opp,seed,inn,first)=>{
+    let q=seed;const rnd=()=>{q=q+0x6D2B79F5|0;let t=Math.imul(q^q>>>15,1|q);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+    const pick=o=>{let x=rnd()*sum(Object.values(o));for(const k in o)if((x-=o[k])<=0)return k;return Object.keys(o)[0]};
+    const late=/^s[12]$/.test(id),ids=late?[8,6,2,5,1,3,4,10,9,7]:[8,6,2,5,1,3,4,7,9],ps=['中外野','游擊','捕手','三壘','投手','一壘','二壘','左外野','右外野',''],skill={p1:1.15,p2:1.5,p5:1.35,p6:1.2,p8:1.1,p10:.7,p9:.8};
+    const g={id,date,time:'10:00',meet:'09:15',opp,venue:'社區棒球場',type:'友誼賽',side:first?'客場（先攻）':'主場（後攻）',mins:90,need:9,note:'',moved:false,claims:{},roster:ids.map((n,i)=>({id:id+'r'+n,pid:'p'+n,name:pl('p'+n).name,no:pl('p'+n).no,pos:ps[i]}))};
+    E.start(g,first,false,day(date).getTime()+36e6);const l=g.live;let swapped=false;
+    for(let i=0;i<2000&&l.i<=inn;i++){
+      if(l.bat){const b=batter(g),k=skill[b.pid]||1,on=l.b.some(Boolean);
+        if(l.b[0]&&!l.b[1]&&rnd()<.22){E.runner(g,1,rnd()<.8?'sb':'out');continue}
+        let x=pick({H1:.18*k,H2:.05*k,H3:.012*k,HR:.004*k,BB:.15,HP:.03,E:.06,FC:on?.04:0,K:.2,GO:.15,FO:.11,SH:on&&l.outs<2?.03:0});E.ab(g,x,E.guess(g,x))}
+      else{if(l.i>2&&!swapped){swapped=true;E.sub(g,at(g,'三壘'),at(g,'投手'),'投手')}
+        const x=pick({ball:.36,strike:.31,foul:.13,play:.2});if(x==='play'){const e=pick({h:.4,out:.52,e:.08});E.pitch(g,'play',e,e==='out'?0:rnd()<.7?(rnd()<.35?2:1):0)}else E.pitch(g,x)}}
+    l.i=inn;l.us.length=Math.min(l.us.length,inn);l.them.length=Math.min(l.them.length,inn);l.ev=l.ev.filter(e=>e.i<=inn);l.ev.forEach(e=>e.by='範例');l.end=l.t0+82*6e4;g.status='done';return g};
+  return[sim('s1',ago(12),'藍鯨隊',11,4,true),sim('s2',ago(19),'山貓隊',27,4,false),sim('s3',ago(33),'紅隼隊',35,3,true),sim('s4',ago(47),'飛鷹隊',42,4,true),sim('s5',ago(61),'海豹隊',58,4,false),sim('s6',`${y}-06-13`,'紅隼隊',63,4,true),sim('s7',`${y}-05-23`,'藍鯨隊',79,3,false)]};
+
+/* ---------- 數據統計：全部由逐筆記錄算出 ---------- */
+const termOf=d=>{const[y,m]=d.split('-').map(Number);return m>=9?y:y-1};
+const spanName=x=>x==='all'?'生涯':`${x-1911} 學年度`;
+let span=null,sortBy='no';
+const finished=()=>S.games.filter(g=>g.status==='done'&&g.live).sort((a,b)=>a.date+a.time<b.date+b.time?-1:1);
+const inSpan=x=>finished().filter(g=>x==='all'||termOf(g.date)===x);
+const spans=()=>[...new Set([termOf(iso(new Date())),...finished().map(g=>termOf(g.date))])].sort((a,b)=>b-a);
+const spanNow=()=>{const a=spans();return span==='all'||a.includes(span)?span:a[0]};
+const spanBar=()=>`<div class="span" role="group" aria-label="統計期間">${[...spans(),'all'].map(x=>`<button data-a="span" data-v="${x}" aria-pressed="${x===spanNow()}">${spanName(x)}</button>`).join('')}</div>`;
+const avg=(n,d)=>d?(n/d).toFixed(3).replace(/^0/,''):'–', per=(n,d)=>d?(n/d).toFixed(1):'–', pct=(n,d)=>d?Math.round(n/d*100)+'%':'–';
+const HIT=['H1','H2','H3','HR'], ONB=[...HIT,'BB','HP'];
+const SHORT={H1:'一安',H2:'二安',H3:'三安',HR:'全壘打',BB:'保送',HP:'觸身',E:'失誤',FC:'野選',K:'三振',GO:'滾地',FO:'飛球',SH:'犧牲',Q:'待確認'};
+/* who(r) 決定哪些人列入：單一球員、支援球員或全隊 */
+const tally=(games,who)=>{
+  const t={g:0,pa:0,ab:0,h:0,h2:0,h3:0,hr:0,tb:0,rbi:0,r:0,bb:0,hp:0,k:0,sb:0,cs:0,obd:0,po:0,pn:0,ps:0,pk:0,pbb:0,ph:0,pr:0,pg:0};
+  for(const g of games){const ids=new Set(g.roster.filter(who).map(r=>r.id));if(g.roster.some(r=>ids.has(r.id)&&(r.pos||r.off||g.live.order.includes(r.id))))t.g++;let pit=false;
+    for(const e of g.live.ev){if(!ids.has(e.rid))continue;
+      if(e.k==='ab'){t.pa++;if(!NOAB.includes(e.res))t.ab++;if(e.res!=='SH'&&e.res!=='Q')t.obd++;const n=HIT.indexOf(e.res)+1;if(n){t.h++;t.tb+=n;if(n>1)t[['','','h2','h3','hr'][n]]++}if(e.res==='BB')t.bb++;if(e.res==='HP')t.hp++;if(e.res==='K')t.k++;t.rbi+=e.rbi}
+      else if(e.k==='run')t.r++;else if(e.k==='sb')t.sb++;else if(e.k==='cs')t.cs++;
+      else if(e.k==='p'){pit=true;t.pn++;if(['strike','foul','play'].includes(e.r))t.ps++;t.po+=e.o;if(e.end==='k')t.pk++;if(e.end==='bb'||e.end==='hbp')t.pbb++;if(e.end==='h')t.ph++}
+      else if(e.k==='po')t.po++;else if(e.k==='ra')t.pr+=e.n;else if(e.k==='adj')t.pn+=e.n}
+    if(pit)t.pg++}
+  t.on=t.h+t.bb+t.hp;return t};
+const isP=id=>r=>r.pid===id;
+/* 里程碑：從第一場開始逐筆找出達成的時刻 */
+const COUNTS=[['games','出賽',' 場',[5,10,20,30,50]],['h','安打',' 支',[5,10,25,50,100]],['on','上壘',' 次',[10,25,50,100]],['pk','投手三振',' 次',[5,10,25,50]]];
+const miles=id=>{
+  const out=[],n={games:0,h:0,on:0,pk:0},seen={};
+  for(const g of finished()){const ids=new Set(g.roster.filter(isP(id)).map(r=>r.id));if(!ids.size)continue;
+    const add=t=>out.push({t,g}),first=(k,t)=>{if(!seen[k]){seen[k]=1;add(t)}},up=k=>{n[k]++;const c=COUNTS.find(x=>x[0]===k);if(c[3].includes(n[k]))add(`累計${c[1]} ${n[k]}${c[2]}`)};
+    if(g.roster.some(r=>ids.has(r.id)&&(r.pos||r.off||g.live.order.includes(r.id)))){first('g','第一次出賽');up('games')}
+    for(const e of g.live.ev){if(!ids.has(e.rid))continue;
+      if(e.k==='ab'){if(HIT.includes(e.res)){first('h','第一支安打');up('h')}if(['H2','H3','HR'].includes(e.res))first('x','第一支長打');if(e.res==='HR')first('hr','第一支全壘打');if(ONB.includes(e.res))up('on');if(e.rbi)first('rbi','第一分打點')}
+      if(e.k==='run')first('r','第一次得分');if(e.k==='sb')first('sb','第一次盜壘');if(e.k==='p'&&e.end==='k'){first('pk','投手第一次三振');up('pk')}}}
+  const goals=COUNTS.filter(c=>n[c[0]]).map(([k,t,u,L])=>{const x=L.find(v=>v>n[k]);return x&&{left:x-n[k],x,t,u}}).filter(Boolean).sort((a,b)=>a.left/a.x-b.left/b.x);
+  return{out:out.reverse(),goal:goals[0]}};
+
 upgrade();
 /* 比賽中的動作：先存下可復原的狀態 */
 const act=(id,what,fn)=>{const g=gm(id),u=(S.undo??={})[id]??=[],was=JSON.stringify({live:g.live,roster:g.roster}),h=g.live.i+'|'+g.live.bat;
@@ -388,11 +454,41 @@ const V={
     <ul>${g.roster.map((r,i)=>`<li class="lu"><span class="num">${i+1}</span><span><b>${esc(r.name)}</b> <span class="num">${r.no?'#'+esc(r.no):''}</span> ${r.guest?'<span class="tag">支援</span>':''}${mine(r.pid)?'<span class="tag ok">我的小孩</span>':''}<br><span class="dim">${esc(r.pos||'未排守位')}</span></span>
       ${ed?`<span class="mv"><button class="red" data-a="drop" data-r="${r.id}" data-i="${id}" aria-label="移除${esc(r.name)}">✕</button><button class="grip" data-r="${r.id}" data-i="${id}" aria-label="${esc(r.name)}，第 ${i+1} 棒。拖曳或按上下鍵調整"><svg viewBox="0 0 22 16" aria-hidden="true"><path d="M1 2h20M1 8h20M1 14h20" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button></span>`:''}</li>`).join('')||`<li class="dim">還沒有人。${ed?'可以貼上 LINE 接龍，或直接勾選球員。':'等隊務設定名單。'}</li>`}</ul>
     </section>${g.status==='set'||g.status==='live'?claimsBox(g):''}${g.live?boxView(g):''}</div>${ed&&sel&&selG===id?tray(g):''}`},
-  players:()=>{const li=p=>`<li><button class="item" data-a="sheet" data-s="view" data-i="${p.id}"><span class="jer num">${esc(p.no||'–')}</span><span><b>${esc(p.name)}</b> ${mine(p.id)?'<span class="tag ok">我的小孩</span>':''} ${p.isNew?'<span class="tag warn">新加入</span>':''} ${p.type==='guest'?'<span class="tag">支援</span>':''}<br><span class="dim">${esc([p.school,p.grade,(p.pos||[]).join('、')].filter(Boolean).join('，'))}</span></span><span class="dim">${canEdit(p)?'可修改':''}</span></button></li>`;
+  players:()=>{const li=p=>`<li><button class="item" data-a="goto" data-v="player-${p.id}"><span class="jer num">${esc(p.no||'–')}</span><span><b>${esc(p.name)}</b> ${mine(p.id)?'<span class="tag ok">我的小孩</span>':''} ${p.isNew?'<span class="tag warn">新加入</span>':''} ${p.type==='guest'?'<span class="tag">支援</span>':''}<br><span class="dim">${esc([p.school,p.grade,(p.pos||[]).join('、')].filter(Boolean).join('，'))}</span></span><span class="dim num">${(t=>t.pa?`${avg(t.h,t.ab)}<br>打擊率`:'')(tally(inSpan(spans()[0]),isP(p.id)))}</span></button></li>`;
     const A=alive(),k=A.filter(p=>mine(p.id)),rest=A.filter(p=>!mine(p.id)),off=S.players.filter(p=>p.status!=='active');
     return`<div class="in"><section><div class="row sp"><h1>球員</h1><div class="row"><button class="go" data-a="sheet" data-s="player">${staff()?'新增球員':'登錄我的小孩'}</button><button data-a="sheet" data-s="code">輸入家庭短碼</button></div></div></section>
     ${k.length?`<section><h2>我的小孩</h2><ul>${k.map(li).join('')}</ul></section>`:''}<section><h2>${k.length?'隊友':'全部球員'}</h2><ul>${rest.map(li).join('')}</ul></section>
     ${staff()&&off.length?`<section><h2>離隊與隱藏</h2><ul>${off.map(li).join('')}</ul></section>`:''}</div>`},
+  player:id=>{const p=pl(id);if(!p||(p.status==='hidden'&&!staff()))return`<div class="in"><section><h2>找不到這位球員</h2><p><a href="#players">回到球員名單</a></p></section></div>`;
+    const sp=spanNow(),G=inSpan(sp),mineG=G.filter(g=>g.roster.some(isP(id))),t=tally(G,isP(id)),last=mineG.slice(-3),l3=tally(last,isP(id)),m=miles(id);
+    const pas=g=>{const ids=g.roster.filter(isP(id)).map(r=>r.id);return g.live.ev.filter(e=>e.k==='ab'&&ids.includes(e.rid))},rows=[...mineG].reverse(),pr=rows.map(g=>[g,tally([g],isP(id))]).filter(x=>x[1].pn),mx=Math.max(1,...pr.map(x=>x[1].pn));
+    const F=a=>`<dl class="facts">${a.map(([k,v])=>`<div><dt>${k}</dt><dd class="num">${v}</dd></div>`).join('')}</dl>`,when=g=>`${fmt(g.date).split('（')[0]}<br><span class="dim">對 ${esc(g.opp)}</span>`;
+    return`<div class="hero"><div class="in solo"><div><p class="dim"><a href="#players" style="color:#fff">回到球員名單</a></p><div class="card" style="margin-top:10px">
+      <svg viewBox="0 0 200 200" role="img" aria-label="背號 ${esc(p.no||'未定')}"><path d="M68 14 22 34 4 86 38 98 46 80V190H154V80L162 98 196 86 178 34 132 14Q100 40 68 14Z" fill="#fff"/><path d="M68 14Q100 40 132 14L140 18Q100 54 60 18ZM4 86 38 98 41 91 7 79ZM196 86 162 98 159 91 193 79ZM46 180H154V190H46Z" fill="#c4683c"/><text x="100" y="72" text-anchor="middle" font-size="22" font-weight="900" fill="#17201a">${esc([...p.name].slice(0,5).join(''))}</text><text x="100" y="${String(p.no).length>2?142:150}" text-anchor="middle" font-size="${String(p.no).length>2?52:76}" class="num" fill="#17603a">${esc(p.no||'?')}</text></svg>
+      <div><h1>${esc(p.name)}</h1><p style="margin-top:6px">${esc([p.school,p.grade].filter(Boolean).join(' '))}</p><p>${esc((p.pos||[]).join('、')||'守位未填')}</p><p class="dim">${esc([p.throws&&`${p.throws==='左右'?'左右':p.throws}投`,p.bats&&`${p.bats==='左右'?'左右開弓':p.bats+'打'}`].filter(Boolean).join('，'))}</p>
+      <p>${mine(id)?'<span class="tag" style="background:#fff;color:#14331f">我的小孩</span> ':''}${p.type==='guest'?'<span class="tag" style="background:#fff;color:#14331f">支援</span>':''}${p.status==='left'?'<span class="tag" style="background:#fff;color:#14331f">離隊</span>':''}</p></div></div>
+      <div style="margin-top:16px">${spanBar()}</div><div class="figs"><div><b class="num">${avg(t.h,t.ab)}</b><span>打擊率</span></div><div><b class="num">${avg(t.on,t.obd)}</b><span>上壘率</span></div><div><b class="num">${avg(t.tb,t.ab)}</b><span>長打率</span></div></div>
+      <p class="dim" style="margin-top:8px">${spanName(sp)}，${t.g} 場 ${t.pa} 打席${t.pa&&t.pa<20?'。場次還少，數字起伏大是正常的':''}</p>
+      ${canEdit(p)?`<div class="row" style="margin-top:14px"><button data-a="sheet" data-s="player" data-i="${id}">修改資料</button>${mine(id)?`<button class="ghost" data-a="sheet" data-s="link" data-i="${id}">家庭連結</button>`:''}${staff()?`<button class="ghost" data-a="sheet" data-s="view" data-i="${id}">管理</button>`:''}</div>`:''}</div></div></div>
+    <div class="in">${m.goal?`<p class="goal" style="margin-top:20px">再 ${m.goal.left}${m.goal.u}，就累計${m.goal.t} ${m.goal.x}${m.goal.u}了！</p>`:''}
+    <section><h2>每場打席</h2>${rows.length?`<div class="key"><span><i class="on"></i>安打、保送、觸身（計入上壘率）</span><span><i></i>其他結果</span></div><ul>${rows.map(g=>`<li class="pas"><span>${when(g)}</span><div class="cells">${pas(g).map(e=>`<span class="${ONB.includes(e.res)?'on':''}">${SHORT[e.res]}</span>`).join('')||'<em class="dim" style="font-style:normal">沒有打席</em>'}</div></li>`).join('')}</ul>`:'<p class="dim">這段期間還沒有比賽記錄。比賽結束後，數據會自動出現在這裡。</p>'}
+    ${mineG.length>3?`<p class="note">最近三場上壘率 <b class="num">${avg(l3.on,l3.obd)}</b>，${spanName(sp)}整體 <b class="num">${avg(t.on,t.obd)}</b></p>`:''}</section>
+    ${t.pa?`<section><h2>打擊累計</h2>${F([['打席',t.pa],['打數',t.ab],['安打',t.h],['二壘安打',t.h2],['三壘安打',t.h3],['全壘打',t.hr],['打點',t.rbi],['得分',t.r],['保送',t.bb],['觸身球',t.hp],['三振',t.k],['盜壘',t.sb]])}</section>`:''}
+    ${t.pn?`<section><h2>投球</h2>${F([['出賽',t.pg],['局數',ip(t.po)],['用球數',t.pn],['好球率',pct(t.ps,t.pn)],['三振',t.pk],['四死球',t.pbb],['每局失分',per(t.pr*3,t.po)],['每局三振',per(t.pk*3,t.po)]])}<h3 style="margin-top:20px">每場用球數</h3><ul>${pr.map(([g,x])=>`<li class="runs"><span>${when(g)}</span><div class="bars"><div><i style="--v:${x.pn/mx}"></i><span class="num">${x.pn}</span></div></div><span class="dim num">${ip(x.po)}局</span></li>`).join('')}</ul></section>`:''}
+    <section><h2>里程碑</h2>${m.out.length?`<p class="dim">從加入以來的紀錄，不受上面的期間影響。</p><ul>${m.out.map(x=>`<li class="mile"><b>${x.t}</b><span class="dim">${day(x.g.date).getFullYear()}/${fmt(x.g.date).split('（')[0]} 對 ${esc(x.g.opp)}</span></li>`).join('')}</ul>`:'<p class="dim">第一次出賽後就會開始累積。</p>'}</section></div>`},
+  stats:()=>{const sp=spanNow(),G=inSpan(sp),t=tally(G,()=>true),R=G.map(g=>[g,sum(g.live.us),sum(g.live.them)]),w=R.filter(x=>x[1]>x[2]).length,l=R.filter(x=>x[1]<x[2]).length,d=G.length-w-l,mx=Math.max(1,...R.flatMap(x=>[x[1],x[2]]));
+    const L=S.players.filter(p=>p.status!=='hidden').map(p=>({p,t:tally(G,isP(p.id))})).filter(x=>x.t.g),gt=tally(G,r=>!r.pid);
+    const COL=[['g','出賽',x=>x.g,x=>x.g],['pa','打席',x=>x.pa,x=>x.pa],['h','安打',x=>x.h,x=>x.h],['avg','打擊率',x=>avg(x.h,x.ab),x=>x.ab?x.h/x.ab:-1],['obp','上壘率',x=>avg(x.on,x.obd),x=>x.obd?x.on/x.obd:-1],['rbi','打點',x=>x.rbi,x=>x.rbi],['r','得分',x=>x.r,x=>x.r],['bb','保送',x=>x.bb,x=>x.bb],['sb','盜壘',x=>x.sb,x=>x.sb]];
+    const c=COL.find(x=>x[0]===sortBy),byNo=(a,b)=>(+a.p.no||999)-(+b.p.no||999),rows=[...L].sort((a,b)=>c?c[3](b.t)-c[3](a.t)||byNo(a,b):byNo(a,b)),name=p=>`<a href="#player-${esc(p.id)}">${esc(p.name)}</a>`;
+    const star=(ti,f,show,ok=()=>true)=>{const a=L.filter(x=>ok(x.t)),m=Math.max(0,...a.map(x=>f(x.t)));if(!m)return'';const b=a.filter(x=>f(x.t)===m);return`<div><span class="dim">${ti}</span><b>${b.length>3?`${b.length} 人並列`:b.map(x=>name(x.p)).join('、')}</b><span class="num">${show(b[0].t)}</span></div>`};
+    const kids=S.role!=='visitor'?S.kids.map(pl).filter(Boolean):[],P=L.filter(x=>x.t.pn);
+    return`<div class="hero"><div class="in solo"><div><p class="dim">${esc(S.team.name)}</p><h1 style="margin:8px 0 14px">${G.length?`${w} 勝 ${l} 敗${d?` ${d} 和`:''}`:'還沒有比賽記錄'}</h1>${spanBar()}<div class="figs four"><div><b class="num">${avg(t.h,t.ab)}</b><span>打擊率</span></div><div><b class="num">${avg(t.on,t.obd)}</b><span>上壘率</span></div><div><b class="num">${per(sum(R.map(x=>x[1])),G.length)}</b><span>每場得分</span></div><div><b class="num">${per(sum(R.map(x=>x[2])),G.length)}</b><span>每場失分</span></div></div>
+      ${kids.length?`<div class="row" style="margin-top:16px">${kids.map(p=>`<button data-a="goto" data-v="player-${p.id}">看${esc(p.name)}的數據</button>`).join('')}</div>`:''}</div></div></div>
+    <div class="in">${G.length?`<section><h2>各場得分與失分</h2><div class="key"><span><i class="on"></i>我們得分</span><span><i class="them"></i>對手得分</span></div><ul>${[...R].reverse().map(([g,a,b])=>`<li><button class="plain" data-a="open" data-i="${g.id}"><span class="runs"><span>${fmt(g.date).split('（')[0]}<br><span class="dim">對 ${esc(g.opp)}</span></span><span class="bars"><div><i style="--v:${a/mx}"></i><span class="num">${a}</span></div><div><i class="them" style="--v:${b/mx}"></i><span class="num">${b}</span></div></span><b>${a>b?'勝':a<b?'敗':'和'}</b></span></button></li>`).join('')}</ul></section>
+    <section><h2>這段期間的亮點</h2><div class="stars">${star('上壘率（至少 5 打席）',x=>x.on/x.obd,x=>avg(x.on,x.obd),x=>x.pa>=5&&x.obd)}${star('安打',x=>x.h,x=>x.h+' 支')}${star('打點',x=>x.rbi,x=>x.rbi+' 分')}${star('得分',x=>x.r,x=>x.r+' 分')}${star('盜壘',x=>x.sb,x=>x.sb+' 次')}${star('投手三振',x=>x.pk,x=>x.pk+' 次')}</div></section>
+    <section><h2>打擊數據</h2><p class="dim">預設依背號排列。點欄位名稱可以排序，點名字看個人頁。</p><div class="wide" tabindex="0" role="region" aria-label="打擊數據表"><table><tr><th ${c?'':'aria-sort="descending"'}><button data-a="sort" data-v="no">球員</button></th>${COL.map(x=>`<th ${x===c?'aria-sort="descending"':''}><button data-a="sort" data-v="${x[0]}">${x[1]}${x===c?' ▼':''}</button></th>`).join('')}</tr>${rows.map(x=>`<tr><td>${name(x.p)}</td>${COL.map(k=>`<td class="num">${k[2](x.t)}</td>`).join('')}</tr>`).join('')}${gt.g?`<tr><td>單場支援</td>${COL.map(k=>`<td class="num">${k[2](gt)}</td>`).join('')}</tr>`:''}<tr><td>全隊</td>${COL.map(k=>`<td class="num"><b>${k[0]==='g'?G.length:k[2](t)}</b></td>`).join('')}</tr></table></div></section>
+    ${P.length?`<section><h2>投手數據</h2><div class="wide" tabindex="0" role="region" aria-label="投手數據表"><table><tr><th>球員</th>${['出賽','局數','用球數','好球率','三振','四死球','每局失分'].map(x=>`<th>${x}</th>`).join('')}</tr>${P.sort(byNo).map(({p,t:x})=>`<tr><td>${name(p)}</td>${[x.pg,ip(x.po),x.pn,pct(x.ps,x.pn),x.pk,x.pbb,per(x.pr*3,x.po)].map(v=>`<td class="num">${v}</td>`).join('')}</tr>`).join('')}</table></div></section>`:''}
+    <section><h2>怎麼算的</h2><p class="dim">打擊率是安打除以打數。上壘率是安打、保送、觸身球的次數，除以打席（不含犧牲打）。長打率是壘打數除以打數。只計入已結束且有記錄的比賽，「待確認」的打席先不計算。</p></section>`:'<section><p>比賽結束後，戰績和球員數據會自動出現在這裡。</p></section>'}</div>`},
   more:()=>`<div class="in"><section><h1>更多</h1><div class="note">你目前以「${esc(S.nick||'未填稱呼')}」的稱呼使用，修改紀錄會顯示這個名字。<div class="row" style="margin-top:10px"><button data-a="sheet" data-s="nick">修改稱呼</button><button data-a="leave">重看進場畫面</button><button data-a="sheet" data-s="reset">恢復範例資料</button></div></div></section>
     ${admin()?`<section><h2>球隊設定</h2><p>${esc(S.team.name)}，通行碼 <b class="num">${esc(S.team.pass)}</b>，預設 ${esc(S.team.mins)} 分鐘、${esc(S.team.need)} 人</p><div class="row" style="margin-top:10px"><button data-a="sheet" data-s="team">修改設定</button></div></section>`:''}
     ${staff()?`<section><h2>修改紀錄</h2><p class="dim">還原會讓那位球員或那場比賽，回到該次修改之前的樣子。比賽中的記錄請在比賽畫面復原。</p><ul>${S.log.map(l=>{const d=new Date(l.t);return`<li class="row sp"><span><b>${esc(l.what)}</b><br><span class="dim">${esc(l.who)}，${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}</span></span><button data-a="undo" data-i="${l.id}">還原</button></li>`}).join('')||'<li class="dim">還沒有修改。改動球員或名單後會列在這裡。</li>'}</ul></section>`:''}
@@ -486,8 +582,8 @@ const SH={
     if(e&&keep){const p={id:uid('p'),name,no,school:'',grade:'',throws:'',bats:'',pos:[],type:'guest',status:'active',isNew:false,code:code()};put('players',p.id,p,`新增支援球員 ${name}`);e=entry(p)}
     editGame(id,g=>{olds.forEach(i=>g.roster.push(entry(pl(i))));if(e)g.roster.push(e)},'加入支援學長');shut()}],
   view:[id=>{const p=pl(id),R=[['學籍',[p.school,p.grade].filter(Boolean).join(' ')],['投球慣用手',p.throws],['打擊慣用手',p.bats==='左右'?'左右開弓':p.bats],['守備位置',(p.pos||[]).join('、')],['狀態',{active:'現役',left:'離隊',hidden:'已隱藏'}[p.status]]],n=S.games.filter(g=>g.status!=='cancel'&&g.roster.some(r=>r.pid===id)).length;
-    return`<div class="row sp"><h2>${esc(p.name)}</h2><span class="jer num">${esc(p.no?'#'+p.no:'')}</span></div><ul>${R.map(([a,b])=>`<li class="row sp"><span class="dim">${a}</span><b>${esc(b||'未填')}</b></li>`).join('')}<li class="row sp"><span class="dim">列入名單的比賽</span><b>${n} 場</b></li></ul>
-    <div class="row" style="margin-top:12px">${canEdit(p)?`<button type="button" class="go" data-a="sheet" data-s="player" data-i="${id}">修改資料</button>`:''}${mine(id)?`<button type="button" data-a="sheet" data-s="link" data-i="${id}">家庭連結</button>`:''}${staff()?`${p.isNew?`<button type="button" data-a="known" data-i="${id}">確認是隊友</button>`:''}<button type="button" data-a="sheet" data-s="reissue" data-i="${id}">重發家庭連結</button><button type="button" data-a="hide" data-i="${id}">${p.status==='hidden'?'取消隱藏':'隱藏'}</button>`:''}${admin()?`<button type="button" class="red" data-a="sheet" data-s="del" data-i="${id}">永久刪除</button>`:''}</div>${foot()}`},()=>shut()],
+    return`<div class="row sp"><h2>管理${esc(p.name)}</h2><span class="jer num">${esc(p.no?'#'+p.no:'')}</span></div><ul>${R.map(([a,b])=>`<li class="row sp"><span class="dim">${a}</span><b>${esc(b||'未填')}</b></li>`).join('')}<li class="row sp"><span class="dim">列入名單的比賽</span><b>${n} 場</b></li></ul>
+    <div class="row" style="margin-top:12px">${staff()?`${p.isNew?`<button type="button" data-a="known" data-i="${id}">確認是隊友</button>`:''}<button type="button" data-a="sheet" data-s="reissue" data-i="${id}">重發家庭連結</button><button type="button" data-a="hide" data-i="${id}">${p.status==='hidden'?'取消隱藏':'隱藏'}</button>`:''}${admin()?`<button type="button" class="red" data-a="sheet" data-s="del" data-i="${id}">永久刪除</button>`:''}</div>${foot()}`},()=>shut()],
   player:[id=>{const p=pl(id)||{pos:[],school:'國小',type:'team',status:'active'},H=[['','未填'],'右','左'];return`<h2>${id?'修改資料':staff()?'新增球員':'登錄我的小孩'}</h2>${id?'':'<p class="dim">請用暱稱，隊友看到的就是這個名字。</p>'}
     <div class="two"><label class="f">暱稱<input id="k-name" value="${esc(p.name)}" maxlength="10"></label><label class="f">背號（可之後補）<input id="k-no" inputmode="numeric" value="${esc(p.no)}" maxlength="3"></label>
     <label class="f">學籍<select id="k-school">${opt([...(p.type==='guest'?[['','未填']]:[]),'國小','國中'],p.school)}</select></label><label class="f">年級（選填）<select id="k-grade">${opt([['','未填'],'四年級','五年級','六年級','七年級','八年級','九年級'],p.grade)}</select></label>
@@ -501,7 +597,7 @@ const SH={
     <label class="f">連結和短碼<textarea id="copytext" rows="3" readonly>${esc(`${p.name}的家庭連結\nhttps://example.com/f/${p.code}\n短碼：${p.code}`)}</textarea></label><p class="dim" style="margin-top:8px">換手機或換瀏覽器時，用短碼就能找回。連結是示範用，還不能開啟。</p><div class="foot"><button type="button" data-a="close">完成</button><button class="go">複製</button></div>`},()=>copy($('#copytext').value)],
   reissue:[id=>`<h2>重發${esc(pl(id).name)}的家庭連結？</h2><p>舊連結和已經連結的手機會全部失效，需要把新連結再傳給家長。</p>${foot('重發')}`,id=>{const p={...pl(id),code:code()};S.kids=S.kids.filter(k=>k!==id);put('players',id,p,`重發 ${p.name} 的家庭連結`);open('link',id)}],
   del:[id=>`<h2>永久刪除${esc(pl(id).name)}？</h2><p>球員資料會刪除，過去的出賽名單改為「已刪除球員」。</p>${foot('永久刪除','red')}`,id=>{const n=pl(id).name;for(const g of S.games)for(const r of g.roster)if(r.pid===id){r.pid=null;r.name='已刪除球員';r.no=''}S.undo={};S.kids=S.kids.filter(k=>k!==id);for(const k in S.alias)S.alias[k]=S.alias[k].filter(x=>x!==id);
-    S.log=S.log.filter(l=>l.item!==id&&!(l.before?.roster||[]).some(r=>r.pid===id)&&!l.what.includes(n));S.players=S.players.filter(p=>p.id!==id);save();render();shut();toast('已永久刪除')}],
+    S.log=S.log.filter(l=>l.item!==id&&!(l.before?.roster||[]).some(r=>r.pid===id)&&!l.what.includes(n));S.players=S.players.filter(p=>p.id!==id);save();shut();if(location.hash==='#player-'+id)location.hash='players';else render();toast('已永久刪除')}],
   code:[()=>`<h2>輸入家庭短碼</h2><p>換手機，或收到另一位家長傳來的短碼時使用。</p><label class="f">短碼<input id="c-code" autocomplete="off" autocapitalize="characters" maxlength="12"></label>${foot('加入我的小孩')}`,
    ()=>{const p=S.players.find(x=>x.code===val('c-code').toUpperCase());if(!p)return toast('找不到這組短碼，請確認或請隊務重發');if(!S.kids.includes(p.id))S.kids.push(p.id);if(S.role==='visitor')S.role='family';save();render();shut();toast(`已連結${p.name}`)}],
   nick:[()=>`<h2>怎麼稱呼你</h2><label class="f">稱呼<input id="n-nick" value="${esc(S.nick)}" maxlength="12"></label>${foot('儲存')}`,()=>{S.nick=val('n-nick');save();render();shut()}],
@@ -573,9 +669,9 @@ document.addEventListener('keydown',e=>{const h=e.target.closest?.('.grip'),d={A
 const render=()=>{
   $('#role').value=S.role;$('#nav').hidden=!S.in;
   if(!S.in){$('#app').innerHTML=V.gate();return}
-  const h=location.hash.slice(1),v=h.startsWith('game-')?'game':h.startsWith('live-')?'live':['players','more'].includes(h)?h:'games';
-  $('#app').innerHTML=V[v](h.slice(5));document.body.classList.toggle('picking',!!$('#tray'));document.body.classList.toggle('onlive',!!$('.board'));
-  $$('#nav a').forEach(a=>a.hash==='#'+(v==='game'||v==='live'?'games':v)?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  const h=location.hash.slice(1),v=h.startsWith('game-')?'game':h.startsWith('live-')?'live':h.startsWith('player-')?'player':['players','stats','more'].includes(h)?h:'games';
+  $('#app').innerHTML=V[v](h.slice(v==='player'?7:5));document.body.classList.toggle('picking',!!$('#tray'));document.body.classList.toggle('onlive',!!$('.board'));
+  $$('#nav a').forEach(a=>a.hash==='#'+(v==='game'||v==='live'?'games':v==='player'?'players':v)?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
 };
 const setRoster=(id,ro)=>editGame(id,g=>g.roster=ro,'排守備位置');
 const toBoard=()=>scrollTo(0,$('.board')?$('#proto').offsetHeight:0);
@@ -584,6 +680,9 @@ const endPick=()=>{sel=selG=null;steps=[];still=false};
 const ACT={
   spot:d=>{const go=gm(d.i).status!=='live'&&location.hash!=='#game-'+d.i;if(selG!==d.i)steps=[];still=!!$('#tray');$('#toast').classList.remove('on');sel=d.p;selG=d.i;if(go)location.hash='game-'+d.i;else{render();showField()}},
   endpick:()=>{endPick();if(quick){quick=false;lv='rec'}render()},
+  goto:d=>location.hash=d.v,
+  span:d=>{span=d.v==='all'?'all':+d.v;render()},
+  sort:d=>{const x=$$('.wide')[0]?.scrollLeft;sortBy=d.v;render();if($('.wide'))$('.wide').scrollLeft=x;$(`.wide [data-v="${d.v}"]`)?.focus({preventScroll:true})},
   golive:d=>{lv='rec';location.hash='live-'+d.i},
   rec:()=>{lv='rec';endPick();render();toBoard()},
   defend:d=>{lv='def';endPick();render();showField()},
