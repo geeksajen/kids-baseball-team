@@ -129,14 +129,20 @@ export function FieldMap({ g, sel, pick }: { g: Game; sel?: string | null; pick?
 }
 /* 選人面板：先列還沒排的人，常守這個位置的排最前面 */
 export function Tray({ g, sel, back, done, choose }: { g: Game; sel: string; back?: () => void; done: () => void; choose: (id: string) => void }) {
-  const s = useS(), no = useNo(), cur = at(g, sel), fit = (r: Entry) => !!s.players?.find(p => p.id === r.pid)?.pos.includes(sel), rank = (r: Entry) => r === cur ? 0 : r.pos ? 3 : fit(r) ? 1 : 2, end = useRef(done); end.current = done;
+  const s = useS(), no = useNo(), cur = at(g, sel), fit = (r: Entry) => !!s.players?.find(p => p.id === r.pid)?.pos.includes(sel), live = g.status === 'live', end = useRef(done);
+  const free = g.roster.filter(r => !r.pos).sort((a, b) => +fit(b) - +fit(a)), used = g.roster.filter(r => r.pos && r !== cur).sort((a, b) => SPOTS.indexOf(a.pos) - SPOTS.indexOf(b.pos));
+  const card = (r: Entry) => <button key={r.id} onClick={() => choose(r.id)} className={r === cur ? 'cur' : fit(r) && !r.pos ? 'fit' : ''}><span>{no(r) && <span className="num">{no(r)} </span>}{r.name}</span>{r === cur ? <span className="dim">{live ? `現在守${sel}` : `現在守${sel}，點一下取消`}</span> : r.pos ? <span className="at">{r.pos}</span> : fit(r) ? <span className="dim">常守這裡</span> : r.guest && !r.name.includes('支援') ? <span className="dim">支援</span> : null}</button>;
+  end.current = done;
   // 點選單和守位以外的任何地方就關閉。用 composedPath 是因為按下的按鈕可能已經從畫面移除；打開選單的那一下不算
   useEffect(() => {
     const t0 = performance.now(), f = (e: MouseEvent) => { if (e.timeStamp > t0 && !e.composedPath().some(x => x instanceof Element && x.matches('#tray, .spot, dialog, #toast'))) end.current(); };
     document.addEventListener('click', f); return () => document.removeEventListener('click', f);
   }, []);
   return <div id="tray" role="region" aria-label={`選擇${sel}`}><div className="row sp top"><h2>{sel}選誰？</h2><div className="row" style={{ flex: 'none' }}>{back && <button onClick={back}>復原</button>}<button className="go" onClick={done}>完成</button></div></div>
-    {g.roster.length ? <div className="cand">{[...g.roster].sort((a, b) => rank(a) - rank(b)).map(r => <button key={r.id} onClick={() => choose(r.id)} className={r === cur ? 'cur' : fit(r) && !r.pos ? 'fit' : ''}><span className="num">{no(r) || '–'}</span><span>{r.name}</span><span className="dim">{r === cur ? '點一下取消' : r.pos ? `現在：${r.pos}` : fit(r) ? '常守這裡' : r.guest ? '支援' : '未排'}</span></button>)}</div> : <p>名單還沒有人，請先貼上接龍或勾選球員。</p>}</div>;
+    {!g.roster.length && <p>名單還沒有人，請先到「選人」加入。</p>}
+    {cur && <div className="cand one">{card(cur)}</div>}
+    {free.length > 0 && <><h3>{live ? '在場下' : '還沒排'}（{free.length}）</h3><div className="cand">{free.map(card)}</div></>}
+    {used.length > 0 && <><h3>{live ? '在場上' : '已排守位'}（{used.length}）<span className="dim">{cur ? `點了會和${cur.name}互換` : `點了會改守${sel}`}</span></h3><div className="cand used">{used.map(card)}</div></>}</div>;
 }
 
 /* ---------- 棒次拖拉 ---------- */
