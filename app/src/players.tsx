@@ -6,6 +6,8 @@ import { PasteSheet } from './importlist';
 import { GoogleButton } from './account';
 import * as ops from './ops';
 import { go, to, useS } from './session';
+import { iso } from './games';
+import { inSpan, isP, spanName, spans, total } from './stats';
 import { PlayerStats } from './statspage';
 import { Field, Pick, say, Sheet, useUi } from './ui';
 
@@ -66,15 +68,19 @@ export function Do({ label, act, red, className }: { label: string; act: () => P
 
 const Tags = ({ p }: { p: Player }) => { const s = useS(); return <>{s.kids.includes(p.id) && <span className="tag ok">我的小孩</span>} {p.type === 'guest' && <span className="tag">支援</span>} {p.status === 'left' && <span className="tag">離隊</span>} {p.status === 'hidden' && <span className="tag warn">已隱藏</span>}</>; };
 
+/** 列表用的小球衣，沒有背號就留白 */
+const Jersey = ({ no }: { no: string }) => <svg className="jersey" viewBox="0 0 200 200" role="img" aria-label={no ? `背號 ${no}` : '沒有背號'}><path d="M68 14 22 34 4 86 38 98 46 80V190H154V80L162 98 196 86 178 34 132 14Q100 40 68 14Z" fill="#17603a" /><path d="M68 14Q100 40 132 14L140 18Q100 54 60 18ZM4 86 38 98 41 91 7 79ZM196 86 162 98 159 91 193 79Z" fill="#c4683c" /><text x="100" y={no.length > 2 ? 142 : 150} textAnchor="middle" fontSize={no.length > 2 ? 50 : 78} className="num" fill="#fff">{no}</text></svg>;
 export function PlayersPage() {
   const s = useS(), ui = useUi(), all = s.players;
   if (!all) return <p className="loading">讀取中…</p>;
-  const li = (p: Player) => <li key={p.id}><button className="item" onClick={() => { go(`player-${p.id}`); }}><span className="jer num">{p.no || '–'}</span>
-    <span><b>{p.name}</b> <Tags p={p} /><br /><span className="dim">{[about(p), p.pos.join('、')].filter(Boolean).join('，')}</span></span><span aria-hidden="true">›</span></button></li>;
+  const span = spans(s.games ?? [], iso(new Date()))[0], list = inSpan(s.games ?? [], span);
+  const Mini = ({ p }: { p: Player }) => { const t = total(list, isP(p.id)); return t.g ? <span className="mini"><span><b className="num">{t.g}</b> 場</span><span><b className="num">{t.h}</b> 安打</span></span> : <span aria-hidden="true">›</span>; };
+  const li = (p: Player) => <li key={p.id}><button className="item" onClick={() => { go(`player-${p.id}`); }}><Jersey no={p.no} />
+    <span><b>{p.name}</b> <Tags p={p} /><br /><span className="dim">{[about(p), p.pos.join('、')].filter(Boolean).join('，')}</span></span><Mini p={p} /></button></li>;
   const part = (t: string, f: (p: Player) => boolean) => { const a = all.filter(f); return a.length > 0 && <section><h2>{t}（{a.length}）</h2><ul>{a.map(li)}</ul></section>; };
   const mine = all.filter(p => s.kids.includes(p.id));
   return <div className="in"><section><h1>球員</h1><div className="row" style={{ marginTop: 14 }}>{s.isStaff ? <><button className="go" onClick={() => ui.open(<PasteSheet />)}>貼上名單匯入</button><button onClick={() => ui.open(<PlayerSheet />)}>新增球員</button>{all.some(p => p.status === 'active') && <FillButton />}</>
-    : all.length > 0 && <button className={mine.length ? '' : 'go'} onClick={() => ui.open(<ClaimSheet />)}>認領我的小孩</button>}</div>{!s.inTeam && <p className="dim" style={{ marginTop: 10 }}>公開畫面的名字遮住一個字。</p>}</section>
+    : all.length > 0 && <button className={mine.length ? '' : 'go'} onClick={() => ui.open(<ClaimSheet />)}>認領我的小孩</button>}</div>{!s.inTeam && <p className="dim" style={{ marginTop: 10 }}>公開畫面的名字遮住一個字。</p>}{list.length > 0 && <p className="dim" style={{ marginTop: 6 }}>右邊是{spanName(span).replace(/^\d/, x => ` ${x}`)}的出賽和安打，點名字看完整數據。</p>}</section>
     {mine.length > 0 && <section><h2>我的小孩</h2><ul>{mine.map(li)}</ul></section>}
     {part('現役', p => p.status === 'active' && p.type === 'team')}{part('支援球員', p => p.status === 'active' && p.type === 'guest')}{part('離隊', p => p.status === 'left')}{part('已隱藏', p => p.status === 'hidden')}
     {!all.length && <p className="note">還沒有球員。{s.isStaff && '把教練整理的名單貼進來就能一次匯入，只需要名字。'}</p>}</div>;

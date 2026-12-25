@@ -11,6 +11,7 @@ import * as ops from './ops';
 import { BoxView, Claims, joinLate, StartSheet, useLive } from './livepage';
 import { halfName, sum } from './play';
 import { change, go, to as url, useS, share } from './session';
+import { calInfo, googleUrl, icsOf } from './calendar';
 import { scoreOf, topsOf } from './cards';
 import { ResultButton } from './sharecard';
 import { CopyBox, Field, Pick, say, Sheet, useUi } from './ui';
@@ -218,7 +219,7 @@ function Hero({ g }: { g: Game }) {
 /** 少用或不能按錯的動作收在這裡 */
 function MenuSheet({ g }: { g: Game }) {
   const ui = useUi(), edit = useChange(), set = canSet(g, true);
-  return <Sheet title={`對 ${g.opp}`}><div className="menu">
+  return <Sheet title={`對 ${g.opp}`}><div className="menu">{canCal(g) && <button type="button" onClick={() => ui.open(<CalSheet g={g} />)}>加入行事曆</button>}
     {set && <><button type="button" onClick={() => ui.open(<GameSheet g={g} />)}>修改比賽資訊</button><button type="button" onClick={() => ui.open(<PostponeSheet g={g} />)}>延期</button></>}
     {g.status === 'set' && <button type="button" onClick={() => { edit(g, { status: 'done' }, '比賽結束'); ui.close(); }}>不記錄，標示結束</button>}
     <button type="button" className="red" onClick={() => ui.open(<CancelSheet g={g} />)}>取消比賽</button>{ops.canDrop(g) && <button type="button" className="red" onClick={() => ui.open(<DropSheet g={g} />)}>刪除比賽</button>}</div></Sheet>;
@@ -228,10 +229,19 @@ export function ShareButton({ g, className }: { g: Game; className?: string }) {
   const ui = useUi();
   return <button className={className} onClick={() => ui.open(<Sheet title="貼到 LINE 群"><CopyBox rows={5} label="訊息內容" text={shareText(g, share(`game-${g.id}`))} /><p className="dim" style={{ marginTop: 8 }}>點連結就能直接看，不用登入，名字會遮住一個字。</p></Sheet>)}>複製給 LINE 群</button>;
 }
+const canCal = (g: Game) => (g.status === 'draft' || g.status === 'set') && !g.moved && stage(g).days >= 0;
+function CalSheet({ g }: { g: Game }) {
+  const s = useS(), c = calInfo(g, s.team?.name ?? '', share(`game-${g.id}`)), apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent), [file, setFile] = useState('');
+  const text = icsOf(c, `${s.who.tid}-${g.id}`, new Date(Math.floor(Date.now() / 6e4) * 6e4)); useEffect(() => { const u = URL.createObjectURL(new Blob([text], { type: 'text/calendar;charset=utf-8' })); setFile(u); return () => URL.revokeObjectURL(u); }, [text]);
+  // iPhone 直接開啟檔案會出現「加入行事曆」；其他裝置先下載再打開
+  const one = [<a key="a" className={`btn${apple ? ' go' : ''}`} href={file || undefined} {...(!apple && { download: 'game.ics' })}>{apple ? '加入 iPhone 行事曆' : '下載行事曆檔'}</a>, <a key="g" className={`btn${apple ? '' : ' go'}`} href={googleUrl(c)} target="_blank" rel="noopener noreferrer">加入 Google 日曆</a>];
+  return <Sheet title="加入行事曆"><p style={{ marginTop: 8 }}><b>{c.title}</b><br />{fmt(g.date)} {g.meet ? `${g.meet} 集合，${g.time} 開打` : `${g.time} 開打`}<br />{g.venue}</p><div className="menu">{apple ? one : one.reverse()}</div><p className="dim" style={{ marginTop: 10 }}>比賽改時間時，行事曆不會跟著改，請再加一次。</p></Sheet>;
+}
+export function CalButton({ g }: { g: Game }) { const ui = useUi(); return canCal(g) ? <button className="ghost" onClick={() => ui.open(<CalSheet g={g} />)}>加入行事曆</button> : null; }
 function GameButtons({ g }: { g: Game }) {
   const s = useS(), edit = useChange(), share = (g.status === 'set' || g.status === 'live') && <ShareButton g={g} />;
   const to = (status: Game['status'], what: string, x: Partial<GameData> = {}) => edit(g, { status, ...x }, what);
-  if (!s.isStaff) return share || null;
+  if (!s.isStaff) return <>{share}<CalButton g={g} /></>;
   if (g.status === 'live') return <>{share}<Menu g={g} /></>;
   // 記錄過的比賽恢復後接著記，不能重新開始，否則舊紀錄會混進來
   if (g.status === 'cancel') return <button onClick={() => g.live ? to('live', '恢復比賽', { live: { ...g.live, end: null } }) : to('draft', '恢復比賽')}>恢復這場比賽</button>;
