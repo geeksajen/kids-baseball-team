@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
-import { emptyPlayer, newCode, sha256, type LogEntry, type Player } from '../src/model';
+import { addTo, entry, guest } from '../src/games';
+import { emptyPlayer, newCode, sha256, type Game, type GameForm, type LogEntry, type Player } from '../src/model';
 import * as ops from '../src/ops';
 
 let env: RulesTestEnvironment, pass: string;
@@ -33,7 +34,7 @@ describe('通行碼', () => {
     await ops.addPlayer(anon('mom'), mom, kid, true);
     for (const db of [anon('out'), env.unauthenticatedContext().firestore() as unknown as Firestore]) {
       for (const p of ['team/main', 'secrets/gate', 'staff/boss', 'members/mom']) await assertFails(getDoc(doc(db, p)));
-      for (const c of ['players', 'staff', 'log', 'links', 'private', 'members', 'requests']) await assertFails(getDocs(collection(db, c)));
+      for (const c of ['games', 'aliases', 'purge', 'players', 'staff', 'log', 'links', 'private', 'members', 'requests']) await assertFails(getDocs(collection(db, c)));
       await assertFails(getDocs(query(collection(db, 'players'), where('status', 'in', ['active', 'left']))));
     }
   });
@@ -139,7 +140,7 @@ describe('修改紀錄', () => {
   test('永久刪除後不留任何個人資料，短碼也失效', async () => {
     const db = anon('mom'), { id, code } = await ops.addPlayer(db, mom, kid, true);
     await ops.editPlayer(db, mom, await read(db, id), { ...kid, no: '8' });
-    await assertSucceeds(ops.deletePlayer(goog('boss'), await read(goog('boss'), id)));
+    await assertSucceeds(ops.deletePlayer(goog('boss'), boss, await read(goog('boss'), id)));
     await env.withSecurityRulesDisabled(async c => { for (const n of ['players', 'private', 'links', 'log']) expect((await c.firestore().collection(n).get()).size).toBe(0); });
     expect(await ops.claim(db, 'mom', code)).toBeNull();
   });
@@ -152,7 +153,7 @@ describe('隊務與管理員', () => {
     const { id } = await ops.addPlayer(anon('mom'), mom, kid, true);
     await assertSucceeds(ops.editPlayer(c, { uid: 'coach', nick: '教練' }, await read(c, id), { ...kid, isNew: false }));
     await assertSucceeds(ops.reissue(c, { uid: 'coach', nick: '教練' }, await read(c, id)));
-    await assertFails(ops.deletePlayer(c, await read(c, id)));
+    await assertFails(ops.deletePlayer(c, { uid: 'coach', nick: '教練' }, await read(c, id)));
     await assertFails(ops.setPass(c));
     await assertFails(ops.setTeam(c, TEAM));
     await assertFails(ops.setStaff(c, 'coach', { role: 'admin' }));
@@ -174,5 +175,52 @@ describe('隊務與管理員', () => {
     await assertFails(ops.setStaff(goog('boss'), 'boss', { status: 'off' }));
     await assertFails(deleteDoc(doc(goog('boss'), 'staff/boss')));
     await assertSucceeds(ops.setStaff(goog('boss'), 'boss', { name: '新稱呼' }));
+  });
+});
+
+describe('比賽與出賽名單', () => {
+  const FORM: GameForm = { date: '2027-01-02', time: '14:00', meet: '13:15', opp: '藍鯨隊', venue: '社區棒球場', type: '友誼賽', side: '未定', mins: 90, need: 9, note: '' };
+  const game = async (db: Firestore, id: string) => ({ id, ...(await getDoc(doc(db, 'games', id))).data() }) as Game;
+  const make = async () => { const g = goog('boss'), x = ops.addGame(g, boss, FORM); await x.done; return { g, id: x.id }; };
+  test('隊務能建立和修改，家長只能看', async () => {
+    const { g, id } = await make(), m = anon('mom');
+    expect((await game(m, id)).opp).toBe('藍鯨隊');
+    await assertFails(ops.addGame(m, mom, FORM).done);
+    await assertFails(ops.editGame(m, mom, await game(m, id), { status: 'cancel' }, '取消').done);
+    await assertSucceeds(ops.editGame(g, boss, await game(g, id), { status: 'cancel' }, '取消').done);
+    await assertFails(deleteDoc(doc(g, 'games', id)));
+    await assertFails(getDoc(doc(m, 'aliases/main')));
+    await assertFails(ops.learnAlias(m, { x: ['y'] }));
+  });
+  test('連續快速修改都會存到，紀錄可以還原', async () => {
+    const { g, id } = await make(); let cur = await game(g, id); const all: Promise<void>[] = [];
+    for (let i = 0; i < 9; i++) { const r = ops.editGame(g, boss, cur, { roster: addTo(cur.roster, [guest(`學長${i}`)]) }, '加入'); cur = r.game; all.push(r.done); }
+    await Promise.all(all);
+    const now = await game(anon('mom'), id); expect(now.roster.length).toBe(9);
+    const e = (await getDoc(doc(g, 'log', now.rev))).data() as LogEntry;
+    await assertSucceeds(ops.editGame(g, boss, now, e.before as Game, '還原').done);
+    expect((await game(g, id)).roster.length).toBe(8);
+  });
+  test('兩位隊務同時修改時，後送出的舊版本會被擋，不會蓋掉別人', async () => {
+    const { g, id } = await make(), old = await game(g, id);
+    await ops.editGame(g, boss, old, { note: '先改' }, '修改').done;
+    await assertFails(ops.editGame(g, boss, old, { note: '用舊資料改' }, '修改').done);
+  });
+  test('格式不對會被拒絕', async () => {
+    for (const bad of [{ date: '1/2' }, { time: '下午' }, { opp: '' }, { mins: 5 }, { type: '其他' }]) await assertFails(ops.addGame(goog('boss'), boss, { ...FORM, ...bad }).done);
+  });
+  test('永久刪除球員後，名單、稱呼和比賽紀錄都沒有名字', async () => {
+    const { id: pid } = await ops.addPlayer(anon('mom'), mom, kid, true), { g, id } = await make(), p = await read(g, pid);
+    await ops.editGame(g, boss, await game(g, id), { roster: [entry(p), guest('學長')] }, '勾選名單').done;
+    await ops.editGame(g, boss, await game(g, id), { note: 'x' }, `小宇相關修改`).done;
+    await ops.learnAlias(g, { 小宇媽: [pid], 哲爸: ['other'] });
+    await assertFails(deleteDoc(doc(g, 'log', (await game(g, id)).rev)));
+    await assertSucceeds(ops.deletePlayer(g, boss, p));
+    const now = await game(g, id); expect(now.roster.map(r => r.name)).toEqual(['已刪除球員', '學長']); expect(now.pids).toEqual([]);
+    await env.withSecurityRulesDisabled(async c => {
+      for (const n of ['players', 'private', 'links', 'log', 'games', 'aliases', 'purge']) (await c.firestore().collection(n).get()).forEach(d => expect(JSON.stringify([d.id, d.data()])).not.toContain('小宇'));
+      expect(Object.keys((await c.firestore().doc('aliases/main').get()).data()!.map)).toEqual(['哲爸']);
+      expect((await c.firestore().collection('log').get()).size).toBe(1);
+    });
   });
 });

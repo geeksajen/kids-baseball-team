@@ -62,7 +62,7 @@ li>button.plain{all:unset;box-sizing:border-box;cursor:pointer;width:100%;displa
 .hero .card svg{width:100%;max-width:none}
 .hero .solo{grid-template-columns:minmax(0,1fr)}
 @media(min-width:800px){.card{grid-template-columns:200px minmax(0,1fr)}}
-nav .in{grid-template-columns:repeat(2,1fr)}
+nav .in{grid-template-columns:repeat(3,1fr)}
 .code{font-size:30px;letter-spacing:3px;user-select:all}
 b.warn{color:var(--red)}
 .hero .tag{color:var(--ink)}
@@ -73,3 +73,23 @@ b.warn{color:var(--red)}
 .gate button.link{background:none;border:0;color:#fff;text-decoration:underline;padding-inline:0}
 .logs li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
 .loading{min-height:60vh;display:grid;place-items:center}
+/* 比賽與名單 */
+.lu{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:center}
+.lu{background:var(--bg)}.lu .mv{display:flex;gap:14px}.lu .mv button{padding:0;width:44px;border-color:transparent}
+.lu .mv .grip{width:52px;min-height:48px;background:var(--soft);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;display:grid;place-items:center}
+.grip svg{width:22px;pointer-events:none}
+.dragging{user-select:none;-webkit-user-select:none}.dragging .lu{transition:transform .15s}.dragging .lu.held{transition:none;position:relative;z-index:3;box-shadow:0 6px 20px #0005;border-radius:10px;border-color:transparent;background:#ffd84d;color:#17201a}
+.held .dim{color:#17201a}.lu.held .mv button{background:transparent}.lu.held .mv .grip{cursor:grabbing}
+.spot{cursor:pointer;outline:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation}.spot:focus-visible .hit{stroke:#fff;stroke-width:3}
+#tray{position:fixed;z-index:6;inset:auto 0 0;background:var(--bg);color:var(--ink);border-radius:16px 16px 0 0;box-shadow:0 -6px 24px #0006;padding:14px 16px 16px;max-height:calc(100dvh - 92vw);min-height:250px;overflow:auto;animation:up .18s}
+#tray .top{position:sticky;top:-14px;background:var(--bg);padding:8px 0;margin-top:-8px;z-index:1;flex-wrap:nowrap}
+#tray .cand{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:4px}
+#tray .cand button{display:grid;justify-items:center;padding:8px 4px;min-height:72px;line-height:1.3;touch-action:manipulation}
+#tray .cand .num{font-size:20px}#tray .cand .dim{font-size:13px;font-weight:400}
+#tray .cand .fit{border-color:var(--clay);border-width:2.5px}#tray .cand .cur{background:#ffd84d;color:#17201a;border-color:#ffd84d}#tray .cand .cur .dim{color:#17201a}
+@keyframes up{from{translate:0 40px;opacity:.4}}#tray.still{animation:none}
+@media(min-width:800px){#tray{left:max(16px,4vw);right:auto;bottom:16px;width:min(440px,44vw);border-radius:16px;max-height:80dvh}}
+body.picking{padding-bottom:70vh}body.picking #toast{bottom:auto;top:12px}body.picking nav{display:none}
+#field{scroll-margin-top:0}.chips input[type=date],.chips input[type=time]{position:static;opacity:1}
+details summary{cursor:pointer;padding:8px 0}
+.raw{overflow-wrap:anywhere}

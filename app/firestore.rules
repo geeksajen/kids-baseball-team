@@ -39,6 +39,9 @@ service cloud.firestore {
         && existsAfter(doc('team/main')) && existsAfter(doc('secrets/gate'));
     }
 
+    // 規則的版本記號。網站用「讀得到」判斷主控台上的規則已經更新；增加新資料時改號碼
+    match /public/v2 { allow get: if true; }
+
     match /team/main {
       function ok(t) {
         return t.keys().hasOnly(['name', 'mins', 'need']) && text(t.name, 1, 20)
@@ -144,12 +147,52 @@ service cloud.firestore {
         return isStaff() ? get(doc('staff/' + uid())).data.name : get(doc('members/' + uid())).data.nick;
       }
       allow read: if isStaff();
-      allow create: if isIn() && request.resource.data.keys().hasOnly(['uid', 'nick', 'at', 'what', 'pid', 'before', 'after'])
+      allow create: if isIn() && request.resource.data.keys().hasOnly(['uid', 'nick', 'at', 'what', 'pid', 'gid', 'pids', 'before', 'after'])
         && request.resource.data.uid == uid() && request.resource.data.nick == nick()
         && request.resource.data.at == request.time && text(request.resource.data.what, 1, 60)
         && (isStaff() || getAfter(doc('players/' + request.resource.data.pid)).data.rev == id);
       // 只有永久刪除球員時，才能清掉含有該球員資料的紀錄
-      allow delete: if isAdmin() && !existsAfter(doc('players/' + resource.data.pid));
+      allow delete: if isAdmin() && ('gid' in resource.data ? purging(resource.data.pids) : !existsAfter(doc('players/' + resource.data.pid)));
+      function purging(pids) {
+        let pid = get(doc('purge/' + uid())).data.pid;
+        return pid in pids && !exists(doc('players/' + pid));
+      }
+    }
+
+    // 永久刪除的進行記號：中途斷線時，下次開啟會繼續把名單和紀錄清乾淨
+    match /purge/{id} {
+      allow read, delete: if isAdmin() && id == uid();
+      allow create, update: if isAdmin() && id == uid() && request.resource.data.keys().hasOnly(['pid'])
+        && !existsAfter(doc('players/' + request.resource.data.pid));
+    }
+
+    // 接龍稱呼對應到哪些球員，只有隊務需要
+    match /aliases/main {
+      allow get: if isStaff();
+      allow create, update: if isStaff() && request.resource.data.keys().hasOnly(['map']) && request.resource.data.map is map;
+    }
+
+    match /games/{gid} {
+      function ok(g) {
+        return g.keys().hasOnly(['date', 'time', 'meet', 'opp', 'venue', 'type', 'side', 'mins', 'need', 'note', 'status', 'moved', 'roster', 'pids', 'at', 'rev'])
+          && g.date.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]$') && g.time.matches('^[0-2][0-9]:[0-5][0-9]$') && g.meet.matches('^([0-2][0-9]:[0-5][0-9])?$')
+          && text(g.opp, 1, 20) && text(g.venue, 1, 30) && text(g.note, 0, 60)
+          && g.type in ['友誼賽', '聯賽', '盃賽', '隊內練習賽'] && g.side in ['未定', '主場（後攻）', '客場（先攻）']
+          && g.mins is int && g.mins >= 10 && g.mins <= 300 && g.need is int && g.need >= 1 && g.need <= 30
+          && g.status in ['draft', 'set', 'done', 'cancel'] && g.moved is bool
+          && g.roster is list && g.roster.size() <= 40 && g.pids is list && g.pids.size() <= 40
+          && g.at is timestamp && text(g.rev, 10, 40);
+      }
+      function logged(before) {
+        let id = 'log/' + request.resource.data.rev;
+        let l = getAfter(doc(id)).data;
+        return !exists(doc(id)) && l.uid == uid() && l.gid == gid && l.before == before && l.after == request.resource.data
+          && l.pids.hasAll(request.resource.data.pids) && (before == null || l.pids.hasAll(before.pids));
+      }
+      allow get, list: if isIn();
+      allow create: if isStaff() && ok(request.resource.data) && request.resource.data.at == request.time && logged(null);
+      allow update: if isStaff() && ok(request.resource.data) && request.resource.data.at == resource.data.at && logged(resource.data);
+      // 比賽不能刪除，只能取消
     }
   }
 }

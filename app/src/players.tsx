@@ -62,9 +62,9 @@ function ReissueSheet({ p }: { p: Player }) {
     <p>舊連結和已經連結的手機會全部失效，需要把新連結再傳給家長。</p></Sheet>;
 }
 function DeleteSheet({ p }: { p: Player }) {
-  const ui = useUi();
-  return <Sheet title={`永久刪除${p.name}？`} go="永久刪除" red act={async () => { await ops.deletePlayer(db, p); ui.close(); location.hash = 'players'; ui.toast('已永久刪除'); }}>
-    <p>球員資料、家庭連結和相關的修改紀錄都會刪除，<b>不能還原</b>。如果只是離隊，請改用「離隊」，數據會保留。</p></Sheet>;
+  const s = useS(), ui = useUi();
+  return <Sheet title={`永久刪除${p.name}？`} go="永久刪除" red act={async () => { await ops.deletePlayer(db, s.who, p); ui.close(); location.hash = 'players'; ui.toast('已永久刪除'); }}>
+    <p>球員資料、家庭連結和相關的修改紀錄都會刪除，過去的出賽名單改成「已刪除球員」，<b>不能還原</b>。如果只是離隊，請改用「離隊」，數據會保留。</p></Sheet>;
 }
 function ManageSheet({ p }: { p: Player }) {
   const s = useS(), ui = useUi(), hidden = p.status === 'hidden';

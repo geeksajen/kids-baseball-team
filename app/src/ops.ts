@@ -1,5 +1,5 @@
 import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
-import { newCode, sha256, type LogEntry, type Player, type PlayerForm, type Staff, type Team } from './model';
+import { newCode, sha256, type Entry, type Game, type GameData, type GameForm, type LogEntry, type Player, type PlayerData, type PlayerForm, type Staff, type Team } from './model';
 
 /* 所有寫入資料庫的動作。每個動作要附帶的紀錄與限制，都和 firestore.rules 對應。 */
 export interface Who { uid: string; nick: string }
@@ -57,22 +57,42 @@ export const reissue = async (db: Firestore, w: Who, p: Player) => {
   await b.commit();
   return code;
 };
-/** 永久刪除：連同修改紀錄裡的個人資料一起清除 */
-export const deletePlayer = async (db: Firestore, p: Player) => {
+/** 永久刪除：連同過去名單、接龍稱呼和修改紀錄裡的個人資料一起清除 */
+export const deletePlayer = async (db: Firestore, w: Who, p: Player) => {
   const old = await getDoc(doc(db, 'private', p.id));
-  const main = writeBatch(db);
-  main.delete(doc(db, 'players', p.id));
-  main.delete(doc(db, 'private', p.id));
-  if (old.exists()) main.delete(doc(db, 'links', old.data().hash));
-  await main.commit();
-  const logs = await getDocs(query(collection(db, 'log'), where('pid', '==', p.id)));
-  for (let i = 0; i < logs.docs.length; i += 10) {
+  const b = writeBatch(db);
+  b.delete(doc(db, 'players', p.id));
+  b.delete(doc(db, 'private', p.id));
+  if (old.exists()) b.delete(doc(db, 'links', old.data().hash));
+  b.set(doc(db, 'purge', w.uid), { pid: p.id });
+  await b.commit();
+  await finishPurge(db, w);
+};
+/** 清理到一半斷線時，下次管理員開啟會再呼叫一次接著做完。回傳是否有東西要清 */
+export const finishPurge = async (db: Firestore, w: Who) => {
+  const mark = await getDoc(doc(db, 'purge', w.uid));
+  if (!mark.exists()) return false;
+  const pid = mark.data().pid as string;
+  const games = await getDocs(query(collection(db, 'games'), where('pids', 'array-contains', pid)));
+  for (const d of games.docs) {
+    const g = { id: d.id, ...d.data() } as Game;
+    await editGame(db, w, g, { roster: g.roster.map(r => r.pid === pid ? { ...r, pid: null, name: '已刪除球員', no: '' } : r) }, '清除已刪除球員').done;
+  }
+  const alias = await getDoc(doc(db, 'aliases/main'));
+  if (alias.exists()) {
+    const map = Object.fromEntries(Object.entries(alias.data().map as Record<string, string[]>).filter(([, v]) => !v.includes(pid)));
+    await setDoc(alias.ref, { map });
+  }
+  const logs = [...(await getDocs(query(collection(db, 'log'), where('pid', '==', pid)))).docs, ...(await getDocs(query(collection(db, 'log'), where('pids', 'array-contains', pid)))).docs];
+  for (let i = 0; i < logs.length; i += 5) {
     const b = writeBatch(db);
-    logs.docs.slice(i, i + 10).forEach(d => b.delete(d.ref));
+    logs.slice(i, i + 5).forEach(d => b.delete(d.ref));
     await b.commit();
   }
+  await deleteDoc(mark.ref);
+  return true;
 };
-export const restore = (db: Firestore, w: Who, now: Player, e: LogEntry) => editPlayer(db, w, now, e.before!, `還原 ${e.before!.name} 的資料`);
+export const restore = (db: Firestore, w: Who, now: Player, e: LogEntry) => editPlayer(db, w, now, e.before as PlayerData, `還原 ${(e.before as PlayerData).name} 的資料`);
 
 export const askStaff = (db: Firestore, uid: string, name: string) => setDoc(doc(db, 'requests', uid), { name, at: serverTimestamp() });
 export const approve = async (db: Firestore, uid: string, name: string) => {
@@ -87,3 +107,25 @@ export const rename = async (db: Firestore, uid: string, nick: string, staff: bo
   if (staff) await updateDoc(doc(db, 'staff', uid), { name: nick });
   if (pass) await setDoc(doc(db, 'members', uid), { nick, pass });
 };
+
+/* ---------- 比賽 ---------- */
+const pidsOf = (r: Entry[]) => [...new Set(r.flatMap(x => x.pid ?? []))];
+const body = ({ id: _, ...d }: Game): GameData => d;
+export const addGame = (db: Firestore, w: Who, f: GameForm) => {
+  const g = doc(collection(db, 'games')), l = doc(collection(db, 'log')), b = writeBatch(db);
+  const data = { ...f, status: 'draft', moved: false, roster: [], pids: [], at: serverTimestamp(), rev: l.id };
+  b.set(g, data);
+  b.set(l, { uid: w.uid, nick: w.nick, at: serverTimestamp(), what: `建立比賽（對 ${f.opp}）`, gid: g.id, pids: [], before: null, after: data });
+  return { id: g.id, done: b.commit() };
+};
+/** 立刻回傳修改後的比賽供畫面使用，done 是資料庫確認的結果 */
+export const editGame = (db: Firestore, w: Who, old: Game, x: Partial<GameData>, what: string) => {
+  const l = doc(collection(db, 'log')), b = writeBatch(db), data: GameData = { ...body(old), ...x, at: old.at, rev: l.id };
+  data.pids = pidsOf(data.roster);
+  b.set(doc(db, 'games', old.id), data);
+  b.set(l, { uid: w.uid, nick: w.nick, at: serverTimestamp(), what: `${what}（對 ${data.opp}）`, gid: old.id, pids: [...new Set([...old.pids, ...data.pids])], before: body(old), after: data });
+  return { game: { id: old.id, ...data } as Game, done: b.commit() };
+};
+/** 讀不到時（例如離線）當作沒有記住任何稱呼，仍可用暱稱比對 */
+export const aliases = async (db: Firestore): Promise<Record<string, string[]>> => { try { return (await getDoc(doc(db, 'aliases/main'))).data()?.map ?? {}; } catch { return {}; } };
+export const learnAlias = (db: Firestore, map: Record<string, string[]>) => setDoc(doc(db, 'aliases/main'), { map }, { merge: true });

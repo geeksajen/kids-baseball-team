@@ -1,9 +1,9 @@
 import { onAuthStateChanged, onIdTokenChanged, type User } from 'firebase/auth';
 import { collection, doc, onSnapshot, query, where, type DocumentData, type Query } from 'firebase/firestore';
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { anonymous, auth, db } from './firebase';
-import { byNo, sha256, type Player, type Staff, type Team } from './model';
-import { claim, join, type Who } from './ops';
+import { byNo, sha256, type Game, type GameData, type Player, type Staff, type Team } from './model';
+import { claim, editGame, finishPurge, join, type Who } from './ops';
 
 /* 這支手機記得的東西：進場資料，以及孩子的短碼（資料庫只有雜湊值，查不回來） */
 const load = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? '') as T; } catch { return d; } };
@@ -20,7 +20,7 @@ type Phase = 'loading' | 'error' | 'setup' | 'gate' | 'in';
 export interface Session {
   phase: Phase; user: User | null; google: boolean; staff: Staff | null; isStaff: boolean; isAdmin: boolean;
   member: { nick: string; pass: string } | null; who: Who; team: Team | null; players: Player[] | null; kids: string[];
-  canEdit: (id: string) => boolean;
+  canEdit: (id: string) => boolean; games: Game[] | null; oldRules: boolean;
 }
 export const Ctx = createContext<Session>(null as unknown as Session);
 export const useS = () => useContext(Ctx);
@@ -61,6 +61,18 @@ function useKids(uid: string, on: boolean) {
   return (kids ?? []).map(k => k.id).filter(id => ok[id]);
 }
 
+/* 還沒被資料庫確認的比賽修改先顯示出來；連續快速點選時，下一次修改也以它為準 */
+let ahead: Record<string, Game> = {};
+const subs = new Set<() => void>(), bump = () => subs.forEach(f => f());
+const useAhead = () => useSyncExternalStore(f => { subs.add(f); return () => subs.delete(f); }, () => ahead);
+/** 修改比賽並立刻更新畫面；失敗時退回並呼叫 fail */
+export const change = (w: Who, shown: Game, x: Partial<GameData> | ((g: Game) => Partial<GameData>), what: string, fail: (e: unknown) => void) => {
+  const cur = ahead[shown.id] ?? shown, { game, done } = editGame(db, w, cur, typeof x === 'function' ? x(cur) : x, what);
+  ahead = { ...ahead, [game.id]: game }; bump();
+  const clear = () => { const n = { ...ahead }; delete n[game.id]; ahead = n; bump(); };
+  done.then(() => { if (ahead[game.id]?.rev === game.rev) clear(); }, e => { clear(); fail(e); });
+};
+
 export function useSession(): Session {
   const [user, setUser] = useState<User | null>(null), [failed, setFailed] = useState(false), [, tick] = useState(0);
   useEffect(() => {
@@ -81,6 +93,10 @@ export function useSession(): Session {
   useEffect(() => { if (auto && stored) join(db, uid, stored.nick, stored.pass).catch(() => {}).finally(() => setTried(uid)); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [auto, uid]);
 
   const isStaff = !!staff, players = useList<Omit<Player, 'id'>>(on ? () => isStaff ? query(collection(db, 'players')) : query(collection(db, 'players'), where('status', 'in', ['active', 'left'])) : null, `players|${uid}|${on}|${isStaff}`) as Player[] | null;
+  const v2 = useDocData(on ? 'public/v2' : null, uid), oldRules = v2 === 'denied', front = useAhead();
+  const rawGames = useList<GameData>(on && v2 === null ? () => query(collection(db, 'games')) : null, `games|${uid}|${on}|${v2 === null}`) as Game[] | null;
+  const isAdmin = staff?.role === 'admin', nick = staff?.name ?? '';
+  useEffect(() => { if (isAdmin && v2 === null) finishPurge(db, { uid, nick }).catch(() => {}); }, [isAdmin, v2, uid, nick]);
   const kids = useKids(uid, on);
   useEffect(() => { // 換身分後把孩子帶過來
     if (on) for (const [pid, code] of Object.entries(codes.get())) claim(db, uid, code).then(x => { if (!x) codes.drop(pid); }).catch(() => {});
@@ -91,5 +107,6 @@ export function useSession(): Session {
   return {
     phase, user, google: isGoogle, staff, isStaff, isAdmin: staff?.role === 'admin', member, team: on ? team : null, kids,
     who: { uid, nick: staff?.name ?? member?.nick ?? '' }, players: players && [...players].sort(byNo), canEdit: id => isStaff || kids.includes(id),
+    games: oldRules ? [] : rawGames && rawGames.map(g => front[g.id] ?? g), oldRules,
   };
 }

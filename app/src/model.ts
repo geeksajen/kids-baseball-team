@@ -11,9 +11,18 @@ export interface Player extends PlayerData { id: string }
 export interface Team { name: string; mins: number; need: number }
 export interface Staff { name: string; role: 'admin' | 'staff'; title: string; status: 'active' | 'off' }
 export interface LogEntry {
-  id: string; uid: string; nick: string; at: Timestamp; what: string; pid: string;
-  before: PlayerData | null; after: PlayerData | null;
+  id: string; uid: string; nick: string; at: Timestamp; what: string; pid?: string; gid?: string; pids?: string[];
+  before: PlayerData | GameData | null; after: PlayerData | GameData | null;
 }
+
+export type GameStatus = 'draft' | 'set' | 'done' | 'cancel';
+/** 出賽名單的一筆。pid 為 null 是沒有登錄的單場支援 */
+export interface Entry { id: string; pid: string | null; name: string; no: string; pos: string; guest: boolean }
+export interface GameForm {
+  date: string; time: string; meet: string; opp: string; venue: string; type: string; side: string; mins: number; need: number; note: string;
+}
+export interface GameData extends GameForm { status: GameStatus; moved: boolean; roster: Entry[]; pids: string[]; at: Timestamp; rev: string }
+export interface Game extends GameData { id: string }
 
 /* 不含容易看錯的 I、L、O、0、1 */
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
