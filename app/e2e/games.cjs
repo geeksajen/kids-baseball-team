@@ -29,6 +29,10 @@ module.exports = async ({ url, ok, phone, shot, btn, nav, more, step, menu, wide
 
   // 球場排守位：快速連點 9 次
   await boss.locator('.spot[data-p="投手"]').click(); await boss.locator('#tray').waitFor(); ok('常守的排最前面', (await boss.locator('#tray .cand button').first().textContent()).includes('小宇')); await shot(boss, 'g-tray', false);
+  const tray = boss.locator('#tray'), closed = () => tray.waitFor({ state: 'detached' }), spot = p => boss.locator(`.spot[data-p="${p}"]`);
+  ok('選單有標題和完成按鈕', await tray.getByRole('heading', { name: '投手選誰？' }).isVisible() && await btn(boss, '完成').isVisible()); await btn(boss, '完成').click(); await closed();
+  await spot('投手').tap(); await tray.waitFor(); const fb = await boss.locator('#field').boundingBox(); await boss.touchscreen.tap(fb.x + 12, fb.y + 12); await closed(); ok('點球場空白處就關閉', true);
+  await spot('投手').tap(); await tray.waitFor(); await boss.evaluate(() => scrollTo(0, 0)); await spot('中外野').tap(); await tray.getByRole('heading', { name: '中外野選誰？' }).waitFor(); await boss.waitForTimeout(250); const low = await spot('捕手').boundingBox(), top = await tray.boundingBox(); ok('換守位後整個內野都沒被選單蓋住', low.y + low.height <= top.y + 2, [low, top]); await spot('捕手').tap(); await tray.getByRole('heading', { name: '捕手選誰？' }).waitFor(); await spot('捕手').tap(); await closed(); ok('點別的守位直接換，再點同一個就關閉', true); await spot('投手').tap(); await tray.waitFor();
   for (let i = 0; i < 9; i++) await boss.locator('#tray .cand button').first().tap();
   await boss.locator('#tray').waitFor({ state: 'detached' }); const pos = () => boss.locator('.lu .dim').allTextContents();
   ok('連點九次排滿', new Set(await pos()).size === 9 && !(await pos()).includes('未排守位'), await pos());

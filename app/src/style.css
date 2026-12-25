@@ -134,8 +134,8 @@ body.onlive nav{display:none}body.picking .board{position:static}body.onlive{pad
 .tbl{overflow-x:auto}.tbl table{min-width:600px}.tbl th:first-child,.tbl td:first-child{position:sticky;left:0;background:var(--bg);z-index:1;min-width:84px}.tbl th button{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;padding:10px 4px;white-space:nowrap}.tbl th button:focus-visible{outline:3px solid var(--clay)}.tbl th[aria-sort]{color:var(--ink);font-weight:900}.tbl a{color:inherit}.tbl .all td{font-weight:700}
 .stars{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 20px;margin-top:12px}.stars>div{border-top:1px solid var(--line);padding:10px 0}.stars b{display:block;font-size:19px}.stars a{color:inherit}
 /* 上方隊名、更多的目錄 */
-.top{background:var(--bg);border-bottom:1px solid var(--line)}.top .in{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px}.top b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top a{color:var(--dim);font-size:14px;flex:none;padding:10px 0}
-body.onlive .top,body.picking .top{display:none}
+.teambar{background:var(--bg);border-bottom:1px solid var(--line)}.teambar .in{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px}.teambar b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.teambar a{color:var(--dim);font-size:14px;flex:none;padding:10px 0}
+body.onlive .teambar,body.picking .teambar{display:none}
 .count{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--red);color:light-dark(#fff,#11160f);font-size:13px;font-weight:700;margin-left:6px}
 .index .item,.index li>button.item{display:flex;align-items:center;gap:10px;min-height:56px;text-decoration:none;color:inherit}.index .item>:first-child{flex:1}.index b{font-size:18px}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 18px;margin:10px 0 0}.kv dt{color:var(--dim)}.kv dd{margin:0;font-weight:700}

@@ -129,7 +129,12 @@ export function FieldMap({ g, sel, pick }: { g: Game; sel?: string | null; pick?
 }
 /* 選人面板：先列還沒排的人，常守這個位置的排最前面 */
 export function Tray({ g, sel, back, done, choose }: { g: Game; sel: string; back?: () => void; done: () => void; choose: (id: string) => void }) {
-  const s = useS(), no = useNo(), cur = at(g, sel), fit = (r: Entry) => !!s.players?.find(p => p.id === r.pid)?.pos.includes(sel), rank = (r: Entry) => r === cur ? 0 : r.pos ? 3 : fit(r) ? 1 : 2;
+  const s = useS(), no = useNo(), cur = at(g, sel), fit = (r: Entry) => !!s.players?.find(p => p.id === r.pid)?.pos.includes(sel), rank = (r: Entry) => r === cur ? 0 : r.pos ? 3 : fit(r) ? 1 : 2, end = useRef(done); end.current = done;
+  // 點選單和守位以外的任何地方就關閉。用 composedPath 是因為按下的按鈕可能已經從畫面移除；打開選單的那一下不算
+  useEffect(() => {
+    const t0 = performance.now(), f = (e: MouseEvent) => { if (e.timeStamp > t0 && !e.composedPath().some(x => x instanceof Element && x.matches('#tray, .spot, dialog, #toast'))) end.current(); };
+    document.addEventListener('click', f); return () => document.removeEventListener('click', f);
+  }, []);
   return <div id="tray" role="region" aria-label={`選擇${sel}`}><div className="row sp top"><h2>{sel}選誰？</h2><div className="row" style={{ flex: 'none' }}>{back && <button onClick={back}>復原</button>}<button className="go" onClick={done}>完成</button></div></div>
     {g.roster.length ? <div className="cand">{[...g.roster].sort((a, b) => rank(a) - rank(b)).map(r => <button key={r.id} onClick={() => choose(r.id)} className={r === cur ? 'cur' : fit(r) && !r.pos ? 'fit' : ''}><span className="num">{no(r) || '–'}</span><span>{r.name}</span><span className="dim">{r === cur ? '點一下取消' : r.pos ? `現在：${r.pos}` : fit(r) ? '常守這裡' : r.guest ? '支援' : '未排'}</span></button>)}</div> : <p>名單還沒有人，請先貼上接龍或勾選球員。</p>}</div>;
 }
@@ -242,7 +247,9 @@ function CheckStep({ g }: { g: Game }) {
 function Planner({ g }: { g: Game }) {
   const s = useS(), ui = useUi(), edit = useChange(), [step, setStep] = useState(() => g.status === 'set' ? 2 : !g.roster.length ? 0 : holes(g).length ? 1 : 2), [sel, setSel] = useState<string | null>(null), [undo, setUndo] = useState<{ sel: string; roster: Entry[] }[]>([]), open = step === 1 && sel !== null;
   const end = () => { setSel(null); setUndo([]); }, turn = (i: number) => { end(); setStep(i); scrollTo(0, 0); };
-  useEffect(() => { document.body.classList.toggle('picking', open); if (open && innerWidth < 800) document.getElementById('field')?.scrollIntoView({ block: 'start' }); return () => document.body.classList.remove('picking'); }, [open]);
+  useEffect(() => { document.body.classList.toggle('picking', open); return () => document.body.classList.remove('picking'); }, [open]);
+  // 換到下一個守位時，球場也要看得到，不能被選單蓋住
+  useEffect(() => { if (open && innerWidth < 800) document.getElementById('field')?.scrollIntoView({ block: 'start' }); }, [open, sel]);
   useEffect(() => { if (!open) return; const f = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') end(); }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [open]);
   const choose = (rid: string) => {
     const x = assign(g.roster, rid, sel!); setUndo([...undo, { sel: sel!, roster: g.roster }]);
@@ -254,7 +261,7 @@ function Planner({ g }: { g: Game }) {
     <div className="row sp" style={{ flexWrap: 'nowrap', marginTop: 8 }}><h1>對 {g.opp}</h1><Menu g={g} /></div>
     <p style={{ marginTop: 8 }}><b>{fmt(g.date)} {g.time}</b>{g.meet && `，${g.meet} 集合`}</p><p>{g.venue}，{g.type}，限時 {g.mins} 分鐘{g.side !== SIDES[0] && `，${g.side}`}</p>{g.note && <p>{g.note}</p>}{g.moved && g.status === 'draft' && <p style={{ marginTop: 8 }}><Badge g={g} light /></p>}{s.league.gone.includes(g.id) && <p>聯盟賽程上已經沒有這場，請確認後延期或取消。</p>}</div></div></div>
     <div className="steps" role="group" aria-label="排名單的步驟"><div className="in">{STEPS.map((t, i) => <button key={t} aria-current={i === step ? 'step' : undefined} onClick={() => turn(i)}><b>{i + 1} {t}</b><span className="num">{sub[i]}</span></button>)}</div></div>
-    {step === 1 ? <div className="in plan"><div className="hero turf"><FieldMap g={g} sel={sel} pick={setSel} /><p>點球場上的位置，選誰來守</p></div><section><h2>棒次</h2><p className="dim">按住右邊的三條線，上下拖拉調整。</p><Lineup g={g} ed /></section></div>
+    {step === 1 ? <div className="in plan"><div className="hero turf"><FieldMap g={g} sel={sel} pick={p => p === sel ? end() : setSel(p)} /><p>{open ? '點空白的地方就能關閉選單' : '點球場上的位置，選誰來守'}</p></div><section><h2>棒次</h2><p className="dim">按住右邊的三條線，上下拖拉調整。</p><Lineup g={g} ed /></section></div>
       : <div className="in">{step ? <CheckStep g={g} /> : <PickStep g={g} />}</div>}
     <div className="bar2"><div className="in">{step < 2 ? <button className="go" disabled={!g.roster.length} onClick={() => turn(step + 1)}>{step ? '下一步：確定名單' : '下一步：排守位和棒次'}</button>
       : g.status === 'draft' ? <button className="go" disabled={!g.roster.length} onClick={() => { edit(g, { status: 'set', moved: false }, '確定名單'); ui.toast('名單已確定，可以分享到 LINE 群'); }}>確定名單</button>

@@ -20,7 +20,7 @@ function App() {
   useEffect(() => { scrollTo(0, 0); }, [tid, page]);
   const nav = (p: string, t: string) => <a href={to(p)} aria-current={tab === p ? 'page' : undefined}>{t}</a>;
   return <Ctx.Provider value={s}><UiProvider>
-    {inTeam && <header className="top"><div className="in"><b>{s.team!.name}</b><a href="#">所有球隊</a></div></header>}
+    {inTeam && <header className="teambar"><div className="in"><b>{s.team!.name}</b><a href="#">所有球隊</a></div></header>}
     <main key={tid}>{s.phase === 'loading' ? <p className="loading">讀取中…</p>
       : s.phase === 'old' ? <OldRules /> : s.phase === 'setup' ? <Setup /> : s.phase === 'move' ? <Move /> : !tid ? <Home />
       : !s.team ? <div className="in"><section><h2>找不到這支球隊</h2><p><a href="#">看所有球隊</a></p></section></div>
