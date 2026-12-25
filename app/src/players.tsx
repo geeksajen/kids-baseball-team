@@ -5,6 +5,7 @@ import { PasteSheet } from './importlist';
 import { GoogleButton } from './account';
 import * as ops from './ops';
 import { go, to, useS } from './session';
+import { PlayerStats } from './statspage';
 import { Field, Pick, say, Sheet, useUi } from './ui';
 
 export const base = () => location.origin + location.pathname;
@@ -89,12 +90,12 @@ export function PlayerPage({ id }: { id: string }) {
   if (!s.players) return <p className="loading">讀取中…</p>;
   if (!p) return <div className="in"><section><h2>找不到這位球員</h2><p><a href={to('players')}>回到球員名單</a></p></section></div>;
   const long = p.no.length > 2;
-  return <div className="hero"><div className="in solo"><div><p className="dim"><a href={to('players')} style={{ color: '#fff' }}>回到球員名單</a></p><div className="card" style={{ marginTop: 10 }}>
+  return <><div className="hero"><div className="in solo"><div><p className="dim"><a href={to('players')} style={{ color: '#fff' }}>回到球員名單</a></p><div className="card" style={{ marginTop: 10 }}>
     <svg viewBox="0 0 200 200" role="img" aria-label={`背號 ${p.no || '未定'}`}><path d="M68 14 22 34 4 86 38 98 46 80V190H154V80L162 98 196 86 178 34 132 14Q100 40 68 14Z" fill="#fff" /><path d="M68 14Q100 40 132 14L140 18Q100 54 60 18ZM4 86 38 98 41 91 7 79ZM196 86 162 98 159 91 193 79ZM46 180H154V190H46Z" fill="#c4683c" /><text x="100" y="72" textAnchor="middle" fontSize="22" fontWeight="900" fill="#17201a">{[...p.name].slice(0, 5).join('')}</text><text x="100" y={long ? 142 : 150} textAnchor="middle" fontSize={long ? 52 : 76} className="num" fill="#17603a">{p.no || '?'}</text></svg>
     <div><h1>{p.name}</h1><p style={{ marginTop: 6 }}>{about(p)}</p><p>{p.pos.join('、') || '守位未填'}</p>
       <p className="dim">{[p.throws && `${p.throws}投`, p.bats && (p.bats === '左右' ? '左右開弓' : `${p.bats}打`)].filter(Boolean).join('，')}</p><p><Tags p={p} /></p></div></div>
     {wait && <div style={{ marginTop: 14 }}><p>已送出認領申請，等教練審核。</p><p style={{ marginTop: 10 }}><Do className="ghost" label="取消申請" act={() => ops.dropAsk(db, s.who, wait.id)} /></p></div>}
     {!s.isStaff && !mine && !wait && p.status === 'active' && p.type === 'team' && <div className="row" style={{ marginTop: 16 }}><button onClick={() => ui.open(<ClaimSheet pid={id} />)}>這是我的小孩</button></div>}
     {s.isStaff && <div className="row" style={{ marginTop: 16 }}><button onClick={() => ui.open(<PlayerSheet old={p} />)}>修改資料</button><button className="ghost" onClick={() => ui.open(<ManageSheet p={p} />)}>管理</button></div>}
-  </div></div></div>;
+  </div></div></div><PlayerStats id={id} /></>;
 }

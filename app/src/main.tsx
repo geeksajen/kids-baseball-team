@@ -7,19 +7,20 @@ import { LivePage } from './livepage';
 import { MorePage } from './more';
 import { PlayerPage, PlayersPage } from './players';
 import { Ctx, to, useRoute, useSession } from './session';
+import { StatsPage } from './statspage';
 import './style.css';
 import { UiProvider } from './ui';
 
 function App() {
-  const s = useSession(), { tid, page } = useRoute(), [, kind, id = ''] = page.match(/^(game|live|player)-(.+)$/) ?? [], tab = kind === 'player' || page === 'players' ? 'players' : page === 'more' ? 'more' : 'games', inTeam = s.phase === 'in' && !!s.team;
+  const s = useSession(), { tid, page } = useRoute(), [, kind, id = ''] = page.match(/^(game|live|player)-(.+)$/) ?? [], tab = kind === 'player' || page === 'players' ? 'players' : page === 'more' || page === 'stats' ? page : 'games', inTeam = s.phase === 'in' && !!s.team;
   useEffect(() => { scrollTo(0, 0); }, [tid, page]);
   const nav = (p: string, t: string) => <a href={to(p)} aria-current={tab === p ? 'page' : undefined}>{t}</a>;
   return <Ctx.Provider value={s}><UiProvider>
     <main key={tid}>{s.phase === 'loading' ? <p className="loading">讀取中…</p>
       : s.phase === 'old' ? <OldRules /> : s.phase === 'setup' ? <Setup /> : s.phase === 'move' ? <Move /> : !tid ? <Home />
       : !s.team ? <div className="in"><section><h2>找不到這支球隊</h2><p><a href="#">看所有球隊</a></p></section></div>
-      : kind === 'player' ? <PlayerPage id={id} /> : kind === 'live' ? <LivePage key={id} id={id} /> : kind === 'game' ? <GamePage key={id} id={id} /> : tab === 'more' ? <MorePage /> : tab === 'players' ? <PlayersPage /> : <GamesPage />}</main>
-    {inTeam && <nav aria-label="主要頁面"><div className="in">{nav('games', '比賽')}{nav('players', '球員')}{nav('more', s.uid ? '更多' : '登入')}<a href="#">所有球隊</a></div></nav>}</UiProvider></Ctx.Provider>;
+      : kind === 'player' ? <PlayerPage id={id} /> : kind === 'live' ? <LivePage key={id} id={id} /> : kind === 'game' ? <GamePage key={id} id={id} /> : tab === 'more' ? <MorePage /> : tab === 'stats' ? <StatsPage /> : tab === 'players' ? <PlayersPage /> : <GamesPage />}</main>
+    {inTeam && <nav aria-label="主要頁面"><div className="in five">{nav('games', '比賽')}{nav('players', '球員')}{nav('stats', '數據')}{nav('more', s.uid ? '更多' : '登入')}<a href="#">所有球隊</a></div></nav>}</UiProvider></Ctx.Provider>;
 }
 
 void started.then(() => createRoot(document.getElementById('root')!).render(<StrictMode>{configured ? <App /> : <div className="hero gate"><div className="in" style={{ display: 'block' }}><h1>還沒有連接資料庫</h1><p style={{ marginTop: 10 }}>請依照 docs/firebase-setup.md，把 Firebase 設定貼到 src/firebase.config.ts。</p></div></div>}</StrictMode>));

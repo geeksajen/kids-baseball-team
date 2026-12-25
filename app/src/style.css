@@ -121,3 +121,16 @@ body.onlive nav{display:none}body.picking .board{position:static}body.onlive{pad
 
 .teams .item{display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit;min-height:60px;font-size:19px}.teams .item span:last-child{margin-left:auto}
 .join{margin-top:18px}.join li{padding:16px 0}.join h2{font-size:19px;margin:0 0 4px}.join button{margin-top:12px}
+/* 個人頁數據與球隊數據頁 */
+nav .in.five{grid-template-columns:repeat(5,1fr);max-width:640px}.five a{font-size:clamp(14px,4.2vw,16px);white-space:nowrap}
+.hero.more .in{padding-top:0}
+.span{display:flex;gap:6px;flex-wrap:wrap}.hero .span button{background:transparent;color:#fff;border-color:#ffffff99;font-weight:500}.hero .span button[aria-pressed=true]{background:#fff;color:#14331f;font-weight:700}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}.figs.quad{grid-template-columns:repeat(4,minmax(0,1fr))}.figs b{display:block;font-size:clamp(28px,8vw,40px);line-height:1.1;font-weight:400}.figs.quad b{font-size:clamp(20px,6.6vw,40px)}.figs span{font-size:14px;color:#dbe9dd}
+.pas{display:grid;grid-template-columns:104px minmax(0,1fr);gap:10px;align-items:center}.cells{display:flex;flex-wrap:wrap;gap:4px}.cells span,.key i{border:1.5px solid var(--line);border-radius:6px;padding:4px 7px;font-size:14px}.cells .on,.key .on{background:var(--us);border-color:var(--us);color:var(--onus);font-weight:700}.cells .none{border:0;padding:0;color:var(--dim)}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--dim);margin-top:8px;align-items:center}.key i{display:inline-block;width:14px;height:14px;padding:0;border-radius:3px;margin-right:6px;vertical-align:-2px}.key .them{background:var(--them);border-color:var(--them)}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:2px 12px;margin:10px 0 0}.facts div{border-top:1px solid var(--line);padding:8px 0}.facts dt{font-size:14px;color:var(--dim)}.facts dd{margin:0;font-size:24px}
+.runs{display:grid;grid-template-columns:minmax(0,112px) minmax(0,1fr) 40px;gap:10px;align-items:center;width:100%}.bars{display:grid;gap:2px}.bar{display:flex;align-items:center;gap:6px;height:18px;font-size:14px}.bar i{height:16px;border-radius:0 4px 4px 0;background:var(--us);flex:none;width:calc((100% - 34px)*var(--v))}.bar .them{background:var(--them)}
+.pas,.runs,.mile,.stars{overflow-wrap:anywhere}
+.mile{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:10px}.goal{background:light-dark(#fff1c2,#4a3c10);border-radius:8px;padding:12px 14px;margin-top:20px;font-weight:700}
+.tbl{overflow-x:auto}.tbl table{min-width:600px}.tbl th:first-child,.tbl td:first-child{position:sticky;left:0;background:var(--bg);z-index:1;min-width:84px}.tbl th button{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;padding:10px 4px;white-space:nowrap}.tbl th button:focus-visible{outline:3px solid var(--clay)}.tbl th[aria-sort]{color:var(--ink);font-weight:900}.tbl a{color:inherit}.tbl .all td{font-weight:700}
+.stars{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 20px;margin-top:12px}.stars>div{border-top:1px solid var(--line);padding:10px 0}.stars b{display:block;font-size:19px}.stars a{color:inherit}
