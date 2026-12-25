@@ -6,7 +6,7 @@ module.exports = async ({ url, ok, phone, shot, btn, nav, enter, wide, team }) =
   await nav(boss, '球員');
   const names = ['小宇', '阿哲', '小杰', '安安', '大樹', '小辰', '樂樂', '凱凱', '小恩', '阿德'], spots = ['投手', '捕手', '一壘', '二壘', '三壘', '游擊', '左外野', '中外野', '右外野', '左外野'];
   for (const [i, n] of names.entries()) {
-    await btn(boss, '新增球員').click(); await boss.getByLabel('暱稱').fill(n); await boss.getByLabel('背號（可之後補）').fill(String(i + 1)); await boss.getByRole('checkbox', { name: spots[i] }).check();
+    await btn(boss, '新增球員').click(); await boss.getByLabel('名字', { exact: true }).fill(n); await boss.getByText('其他資訊').click(); await boss.getByLabel('背號', { exact: true }).fill(String(i + 1)); await boss.getByRole('checkbox', { name: spots[i] }).check();
     await btn(boss, '登錄').click(); await boss.getByLabel('連結和短碼').waitFor(); await btn(boss, '關閉').click();
   }
 
@@ -21,7 +21,7 @@ module.exports = async ({ url, ok, phone, shot, btn, nav, enter, wide, team }) =
 
   // 貼上接龍
   const chain = '12/31 9:30 vs 藍鯨隊 可以到的請接龍\n1. 小宇\n2. 哲爸 +1\n3. 小杰媽 +1\n4. 安安\n5. 大樹\n6. 小辰\n7. 樂樂\n8. 凱凱 這次不能到\n9. 小恩';
-  const paste = async () => { await btn(boss, '貼上接龍').click(); await boss.getByLabel('接龍文字').fill(chain); await btn(boss, '比對球員').click(); await boss.getByRole('heading', { name: '確認比對結果' }).waitFor(); return boss.locator('dialog li .tag').allTextContents(); };
+  const paste = async () => { await btn(boss, '貼上名單').click(); await boss.getByLabel('名單文字').fill(chain); await btn(boss, '比對球員').click(); await boss.getByRole('heading', { name: '確認比對結果' }).waitFor(); return boss.locator('dialog li .tag').allTextContents(); };
   ok('接龍比對', (await paste()).join() === '略過,已對上,需要選擇,已對上,已對上,已對上,已對上,已對上,略過,已對上'); await shot(boss, 'g-match', false);
   await boss.locator('dialog li').nth(2).getByRole('checkbox', { name: '阿哲' }).check(); await btn(boss, '加入名單').click(); await boss.locator('.lu').nth(7).waitFor(); ok('加入 8 人', await boss.locator('.lu').count() === 8);
   ok('記住稱呼', (await paste())[2] === '已對上'); await btn(boss, '加入名單').click(); await boss.getByText('沒有新的人需要加入').waitFor(); ok('重貼不重複', await boss.locator('.lu').count() === 8);

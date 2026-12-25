@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { addTo, assign, entry, guest, move, readChain, readNotice, split, weekend } from '../src/games';
+import { addTo, another, assign, entry, guest, move, readChain, readNotice, split, weekend } from '../src/games';
 import { emptyPlayer, POS, type Entry, type Game, type Player } from '../src/model';
 
 const P = (id: string, name: string, no: string, x: Partial<Player> = {}) => ({ ...emptyPlayer, id, name, no, ...x }) as Player;
@@ -30,6 +30,28 @@ describe('接龍', () => {
     expect(readChain('安安家 +2', A, {})[0].st).toBe('ask');
   });
   test('離隊的不會對上，特殊稱呼不會出錯', () => { expect(readChain('離隊的\nconstructor\n+1', A, { 離隊的: ['px'] }).map(x => x.ids)).toEqual([[], [], []]); });
+});
+
+describe('教練整理的名單', () => {
+  const st = (l: ReturnType<typeof readChain>) => l.map(x => [x.name, x.st]), list = '1.王小宇 2.李阿哲 3.陳小杰\n4.林安安5.張大樹 6.吳小辰\n7.周樂樂 8.黃凱凱\n10.許小恩 11.何阿德12.高小光 13.鄭小海';
+  test('一行好幾位、編號黏在名字後面', () => { const r = readChain(list, [], {}); expect(r.map(x => x.name).join()).toBe('王小宇,李阿哲,陳小杰,林安安,張大樹,吳小辰,周樂樂,黃凱凱,許小恩,何阿德,高小光,鄭小海'); expect(r.every(x => x.st === 'new' && !x.no)).toBe(true); });
+  test.each(['（1）王小宇 （2）李阿哲', '1、王小宇 2、李阿哲', '①王小宇②李阿哲', '1. 王 小宇\n2. 李阿哲', '出賽名單\n1.王小宇 2.李阿哲', '王小宇\n李阿哲'])('其他寫法 %#', t => expect(readChain(t, [], {}).filter(x => x.st === 'new').map(x => x.name)).toEqual(['王小宇', '李阿哲']));
+  test('沒有編號，用頓號隔開', () => expect(st(readChain('王小宇、李阿哲、陳小杰', [], {}))).toEqual([['王小宇', 'new'], ['李阿哲', 'new'], ['陳小杰', 'new']]));
+  test('帶背號', () => expect(readChain('1.王小宇 #7 2.李阿哲(12) 3.陳小杰 5號', [P('x', '別人', '7')], {}).map(x => [x.name, x.no, x.st])).toEqual([['王小宇', '7', 'new'], ['李阿哲', '12', 'new'], ['陳小杰', '5', 'new']]));
+  test('家長的稱呼、招呼語不會變成球員', () => expect(readChain('大家好\n1. 哲爸 +1\n2. 小宇媽\n3. 德德阿嬤\n4. 小安家\n謝謝教練', [], {}).some(x => x.st === 'new')).toBe(false));
+  test('登錄過的直接對上；改過名字的靠記住的本名', () => { expect(readChain('1.王小宇 2.李阿哲', [P('a', '王小宇', ''), P('b', '阿哲', '')], { 李阿哲: ['b'] }).map(x => [x.st, x.ids.join()])).toEqual([['ok', 'a'], ['ok', 'b']]); });
+  test('只有部分相同時要確認', () => expect(readChain('1.王小宇', [P('a', '小宇', '')], {})[0]).toMatchObject({ st: 'ask', ids: ['a'] }));
+  test('同名：名單重複、球員重複、離隊', () => {
+    expect(st(readChain('1.王小宇 2.王小宇', [], {}))).toEqual([['王小宇', 'new'], ['王小宇', 'same']]);
+    expect(st(readChain('1.王小宇 2.王小宇', [P('a', '王小宇', '')], {}))).toEqual([['王小宇', 'ok'], ['王小宇', 'same']]);
+    const two = [P('a', '王小宇', ''), P('b', '王小宇（2）', '')];
+    expect(readChain('1.王小宇', two, { 王小宇: ['a'] })[0]).toMatchObject({ st: 'same', mates: ['a', 'b'], ids: [] });
+    expect(readChain('1.王小宇（2）', two, {})[0]).toMatchObject({ st: 'ok', ids: ['b'] });
+    expect(readChain('1.王小宇 2.王小宇', two, {}).map(x => x.ids.join())).toEqual(['a', 'b']);
+    expect(readChain('1.王小宇', [P('a', '王小宇', '', { status: 'left' })], {})[0]).toMatchObject({ st: 'same', mates: ['a'] });
+    expect(readChain('1.王小宇', [P('a', '小宇', ''), P('b', '王小宇', '')], { 王小宇: ['a'] })[0]).toMatchObject({ st: 'same', mates: ['a', 'b'] });
+    expect([another('王小宇', ['王小宇']), another('王小宇', ['王小宇（2）'])]).toEqual(['王小宇（2）', '王小宇（3）']);
+  });
 });
 
 describe('名單', () => {

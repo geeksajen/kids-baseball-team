@@ -5,7 +5,7 @@ module.exports = async ({ url, ok, phone, shot, btn, nav, enter, wide, team }) =
   const mom = await phone(); await mom.getByLabel('通行碼（8 碼）').waitFor(); await shot(mom, 'gate');
   await enter(mom, 'AAAAAAAA', '小宇媽媽'); ok('錯的通行碼被擋', (await mom.getByRole('alert').textContent()).includes('不正確'));
   await enter(mom, pass.toLowerCase(), '小宇媽媽'); await nav(mom, '球員'); await btn(mom, '登錄我的小孩').click();
-  await mom.getByLabel('暱稱').fill('小宇'); await mom.getByLabel('背號（可之後補）').fill('7'); await mom.getByRole('checkbox', { name: '投手' }).check();
+  await mom.getByLabel('名字', { exact: true }).fill('小宇'); await mom.getByText('其他資訊').click(); await mom.getByLabel('背號', { exact: true }).fill('7'); await mom.getByRole('checkbox', { name: '投手' }).check();
   await btn(mom, '登錄').click(); ok('要先同意', (await mom.getByRole('status').textContent()).includes('同意'));
   await mom.getByText('我是家長或監護人').click(); await shot(mom, 'form'); await btn(mom, '登錄').click();
   const link = await mom.getByLabel('連結和短碼').inputValue(), code = link.match(/短碼：(\w{8})/)[1], home = link.match(/http\S+/)[0]; ok('取得家庭連結', !!code); await shot(mom, 'link');
@@ -13,11 +13,11 @@ module.exports = async ({ url, ok, phone, shot, btn, nav, enter, wide, team }) =
 
   // 換手機：先通行碼，再自動用家庭連結找回
   const dad = await phone(home); await enter(dad, pass, '小宇爸爸'); await dad.getByRole('heading', { name: '小宇' }).waitFor(); ok('家庭連結找回孩子，網址不留短碼', !dad.url().includes(code));
-  await btn(dad, '修改資料').click(); await dad.getByLabel('背號（可之後補）').fill('17'); await btn(dad, '儲存').click(); await dad.getByLabel('背號 17').waitFor();
+  await btn(dad, '修改資料').click(); await dad.getByLabel('背號', { exact: true }).fill('17'); await btn(dad, '儲存').click(); await dad.getByLabel('背號 17').waitFor();
   await mom.locator('li').filter({ hasText: '17' }).first().waitFor(); ok('另一支手機即時更新', true); await shot(dad, 'player'); await wide(dad, '個人頁');
 
   // 重複登錄提醒
-  const eve = await phone(); await enter(eve, pass, '訪客'); await nav(eve, '球員'); await btn(eve, '登錄我的小孩').click(); await eve.getByLabel('暱稱').fill('小宇'); await eve.getByText('我是家長或監護人').click(); await btn(eve, '登錄').click();
+  const eve = await phone(); await enter(eve, pass, '訪客'); await nav(eve, '球員'); await btn(eve, '登錄我的小孩').click(); await eve.getByLabel('名字', { exact: true }).fill('小宇'); await eve.getByText('我是家長或監護人').click(); await btn(eve, '登錄').click();
   ok('重複時提醒', (await eve.getByRole('alert').textContent()).includes('已經有 小宇')); await btn(eve, '取消').click();
   await eve.locator('li button').first().click(); await eve.getByRole('heading', { name: '小宇' }).waitFor(); ok('訪客看得到但不能改', await btn(eve, '修改資料').count() === 0);
 

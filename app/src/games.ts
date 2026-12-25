@@ -46,22 +46,62 @@ export const readNotice = (s: string, now = new Date()) => {
   return out;
 };
 
-/* 解析 LINE 接龍，每一列對應到零到多位球員 */
-export interface Line { raw: string; key: string; ids: string[]; st: 'ok' | 'ask' | 'skip'; why: string }
+/* 解析貼上的名單，每一筆對應到零到多位球員。家長接龍（一行一位，可能寫「小宇媽 +1」）和教練整理的名單（一行好幾位）都可以 */
+export interface Line {
+  raw: string; key: string; name: string; no: string; ids: string[]; why: string;
+  /** new：沒有登錄過的名字；same：有同名的人，一定要由隊務決定 */
+  st: 'ok' | 'ask' | 'skip' | 'new' | 'same';
+  /** st 是 same 時，可能是同一個人的球員 */
+  mates: string[];
+}
+const plain = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, '');
+/** 去掉名字後面用來區分同名的括號，例如「陳小安（大）」是「陳小安」 */
+export const bare = (s: string) => plain(s.replace(/[（(][^（()）]*[)）]\s*$/, '')) || plain(s);
+const MARK = String.raw`(?:[(（]\s*\d{1,2}\s*[)）]|\d{1,2}\s*[.．、)）:：]|[①-⑳])`;
+const KIN = /[爸媽爺奶公嬤婆叔伯姨姑舅哥姊姐弟妹家]$/, WORDS = /名單|球員|先發|替補|教練|領隊|集合|時間|地點|大家|各位|謝謝|感謝|收到|可以|以上|更新|報名|接龍|出賽|比賽|參加|出席|人$|隊$/;
+const isName = (s: string) => /^\p{Script=Han}{2,4}$/u.test(s) && !KIN.test(s) && !WORDS.test(s);
+/** 同名的第二位預設加上編號，隊務可以改成大、小或年級 */
+export const another = (name: string, used: string[]) => { let n = 2; while (used.some(u => plain(u) === `${plain(name)}${n}`)) n++; return `${[...name].slice(0, 7).join('')}（${n}）`; };
 export const readChain = (txt: string, players: Player[], alias: Record<string, string[]>): Line[] => {
-  const A = players.filter(p => p.status === 'active'), byId = new Set(A.map(p => p.id));
-  return txt.split('\n').map(x => x.trim()).filter(Boolean).flatMap(raw => {
-    const s = raw.replace(/^\s*(?:[(（]?\d{1,2}\s*[.．、)）:：]\s*|\d{1,2}\s+(?=\D)|[①-⑳]\s*)/, '');
+  const A = players.filter(p => p.status === 'active'), byId = new Set(A.map(p => p.id)), cut = new RegExp(String.raw`(?<![\d+＋#＃/:：.])(?=${MARK}\s*\p{Script=Han})`, 'gu'), head0 = new RegExp(String.raw`^\s*(?:${MARK}\s*|\d{1,2}\s+(?=\D))`);
+  const rows = txt.split('\n').flatMap(x => {
+    const a = x.split(cut).map(t => t.trim()).filter(Boolean); if (a.length > 1) return a;
+    const b = x.split(/[、,，]/).map(t => t.trim()).filter(Boolean); return b.length > 2 && b.every(t => isName(plain(t.replace(head0, '')))) ? b : [x.trim()];
+  }).filter(Boolean), numbered = rows.some(r => head0.test(r));
+  const out = rows.flatMap((raw): Line[] => {
+    const s = raw.replace(head0, '').trim();
     if (!s) return [];
     const no = /不能|無法|請假|不克|沒辦法|缺席|不到|不行|取消/.test(s), head = /\bvs\b|\d{1,2}[/月]\d{1,2}|\d{1,2}[:：]\d{2}|接龍/i.test(s);
     const plus = +(s.match(/[+＋]\s*(\d)/)?.[1] ?? 1) || 1;
     const key = s.replace(/[+＋]\s*\d+/g, '').replace(/可以|會到|參加|出席|報名|ok/gi, '').replace(/[^\p{L}\p{N}#]/gu, '').trim().slice(0, 30);
-    let ids = Object.hasOwn(alias, key) ? alias[key].filter(i => byId.has(i)) : [];
-    if (!ids.length) { let rest = s; for (const p of [...A].sort((a, b) => b.name.length - a.name.length)) if (rest.includes(p.name)) { ids.push(p.id); rest = rest.replaceAll(p.name, ' '); } }
-    if (!ids.length) { const m = s.match(/#\s*(\d{1,3})|(\d{1,3})\s*號/); if (m) ids = A.filter(p => p.no === (m[1] || m[2])).map(p => p.id); }
-    const st = no || (head && !ids.length) ? 'skip' : ids.length >= plus ? 'ok' : 'ask';
-    return [{ raw, key, ids: st === 'skip' ? [] : ids, st, why: no ? '寫明不能到' : head ? '看起來是公告' : '' } satisfies Line];
+    const m = s.match(/[#＃]\s*(\d{1,3})|(\d{1,3})\s*號|[(（]\s*(\d{1,3})\s*[)）]/), num = m?.[1] ?? m?.[2] ?? m?.[3] ?? '', name = plain((m ? s.replace(m[0], '') : s).replace(/[+＋]\s*\d+|可以|會到|參加|出席|報名/g, '')).slice(0, 10);
+    const line = { raw, key, name, no: num, mates: [] as string[] };
+    if (no) return [{ ...line, ids: [], st: 'skip', why: '寫明不能到' }];
+    const named = isName(name) && !/[+＋]/.test(s), known = Object.hasOwn(alias, key) ? alias[key].filter(i => byId.has(i)) : [];
+    // 名字完全一樣（含區分用的標記）最優先；有好幾位同名，或記住的人和同名的人不同時，不替隊務決定
+    const base = players.filter(p => bare(p.name) === bare(name)), live = base.filter(p => p.status === 'active'), exact = live.filter(p => plain(p.name) === plain(s) && plain(p.name) !== bare(p.name));
+    if (exact.length === 1) return [{ ...line, ids: [exact[0].id], st: 'ok', why: '' }];
+    const both = [...new Set([...known, ...live.map(p => p.id)])];
+    if (live.length > 1 || (live.length && known.length && both.length > known.length)) return [{ ...line, ids: [], st: 'same', mates: both, why: `球員名單裡有 ${both.length} 位可能是${name}` }];
+    if (!live.length && !known.length && base.length) return [{ ...line, ids: [], st: 'same', mates: base.map(p => p.id), why: `${name}在球員名單裡是${base[0].status === 'left' ? '離隊' : '隱藏'}狀態` }];
+    let ids = known.length ? known : live.map(p => p.id), part = false;
+    if (!ids.length) { let rest = s; for (const p of [...A].sort((a, b) => b.name.length - a.name.length)) if (rest.includes(p.name)) { ids.push(p.id); rest = rest.replaceAll(p.name, ' '); } part = ids.length > 0 && named; }
+    if (!ids.length && num && !named) ids = A.filter(p => p.no === num).map(p => p.id);
+    if (part) return [{ ...line, ids, st: 'ask', why: '名字不完全一樣，請確認是不是同一人' }];
+    if (!ids.length && named && !head && (!numbered || head0.test(raw))) return [{ ...line, ids, st: 'new', why: '' }];
+    const st = head && !ids.length ? 'skip' : ids.length >= plus ? 'ok' : 'ask';
+    return [{ ...line, ids: st === 'skip' ? [] : ids, st, why: st === 'skip' ? '看起來是公告' : '' }];
   });
+  // 同一份名單裡寫了兩次：可能是同名的兩個人，也可能是重複寫
+  const seen = new Map<string, Line[]>();
+  for (const l of out) if (l.st !== 'skip' && isName(l.name)) seen.set(l.name, [...(seen.get(l.name) ?? []), l]);
+  for (const [name, a] of seen) {
+    if (a.length < 2) continue;
+    const mates = a[0].mates; if (a.every(l => l.st === 'same') && mates.length === a.length && mates.every(i => byId.has(i))) { a.forEach((l, i) => Object.assign(l, { st: 'ok', ids: [mates[i]], mates: [], why: '' })); continue; }
+    if (a[0].st === 'ok' && a.every(l => l.ids.length === 1) && new Set(a.map(l => l.ids[0])).size === a.length) continue;
+    a.forEach((l, i) => { if (i || l.st === 'same') Object.assign(l, { st: 'same', ids: [], mates: l.st === 'same' ? l.mates : [], why: `${name}在這份名單出現 ${a.length} 次` }); });
+  }
+  return out;
 };
 
 const uid = () => crypto.randomUUID().slice(0, 8);

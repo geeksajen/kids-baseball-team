@@ -2,7 +2,7 @@ import { collection, onSnapshot, query } from 'firebase/firestore';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointer } from 'react';
 import { db } from './firebase';
 import { at, DH } from './games';
-import { FieldMap, Radio, Tray, useChangeGame } from './gamepages';
+import { FieldMap, Radio, Tray, useChangeGame, useNo } from './gamepages';
 import type { Entry, Game, PlayEv } from './model';
 import * as ops from './ops';
 import * as P from './play';
@@ -183,10 +183,10 @@ function useAwake() {
   useEffect(() => { let l: WakeLockSentinel | null = null, off = false; const f = () => { if (!document.hidden) navigator.wakeLock?.request('screen').then(x => { if (off) void x.release(); else l = x; }).catch(() => {}); }; f(); document.addEventListener('visibilitychange', f); return () => { off = true; document.removeEventListener('visibilitychange', f); void l?.release(); }; }, []);
 }
 export function LivePage({ id }: { id: string }) {
-  const s = useS(), g = s.games?.find(x => x.id === id), L = useLive(g);
+  const s = useS(), no = useNo(), g = s.games?.find(x => x.id === id), L = useLive(g);
   if (!s.games || (g?.live && !L)) return <p className="loading">讀取中…</p>;
   if (!g?.live || g.status !== 'live') return <div className="in"><section><h2>{g ? '這場比賽目前沒有在記錄' : '找不到這場比賽'}</h2><p><a href={g ? `#game-${id}` : '#games'}>{g ? '看這場比賽' : '回到所有比賽'}</a></p></section></div>;
-  return <Board g={g} L={L!} />;
+  return <Board g={{ ...g, roster: g.roster.map(r => ({ ...r, no: no(r) })) }} L={L!} />;
 }
 function Board({ g, L }: { g: Game; L: LiveView }) {
   const s = useS(), ui = useUi(), rec = useRecord(g, L), claims = useClaims(g.id) ?? [], { p } = L, k = P.key(p), [pend, setPend] = useState<{ res: P.Res; k: string } | null>(null), [mode, setMode] = useState<'rec' | 'def' | 'quick'>('rec'), [sel, setSel] = useState<string | null>(null), [net, setNet] = useState(navigator.onLine);

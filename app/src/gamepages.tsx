@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as RPointer } from 'react';
 import { flushSync } from 'react-dom';
 import { db } from './firebase';
-import { addTo, assign, at, clock, day, DH, entry, fmt, guest, move, readChain, readNotice, shareText, short, SIDES, split, SPOTS, STATUS, toM, toT, TYPES, weekend, type Line } from './games';
+import { addTo, assign, at, clock, day, DH, entry, fmt, guest, move, readNotice, shareText, short, SIDES, split, SPOTS, STATUS, toM, toT, TYPES, weekend } from './games';
 import { emptyPlayer, POS, type Entry, type Game, type GameData, type GameForm, type Player } from './model';
 import { result } from './league';
 import { LeagueNote } from './leagueui';
+import { Checks, PasteSheet } from './importlist';
 import * as ops from './ops';
 import { base } from './players';
 import { BoxView, Claims, joinLate, StartSheet, useLive } from './livepage';
@@ -14,6 +15,8 @@ import { CopyBox, Field, Pick, say, Sheet, useUi } from './ui';
 
 const useChange = () => { const s = useS(), ui = useUi(); return (g: Game, x: Partial<GameData> | ((g: Game) => Partial<GameData>), what: string) => change(s.who, g, x, what, e => ui.toast(say(e))); };
 export const useChangeGame = useChange;
+/** 名單上沒有背號時，顯示球員後來補上的 */
+export const useNo = () => { const ps = useS().players; return (r: Entry) => r.no || (r.pid && ps?.find(p => p.id === r.pid)?.no) || ''; };
 const canSet = (g: Game, staff: boolean) => staff && (g.status === 'draft' || g.status === 'set');
 
 /* ---------- 建立、修改、延期 ---------- */
@@ -77,9 +80,6 @@ function CancelSheet({ g }: { g: Game }) {
 
 /* ---------- 名單：勾選、貼接龍、學長 ---------- */
 const label = (p: Player) => `${p.no ? `#${p.no} ` : ''}${p.name}${p.type === 'guest' ? '（支援）' : ''}`;
-function Checks({ of, on, set }: { of: [string, string][]; on: string[]; set: (v: string[]) => void }) {
-  return <div className="chips">{of.map(([v, t]) => <label key={v}><input type="checkbox" checked={on.includes(v)} onChange={e => set(e.target.checked ? [...on, v] : on.filter(x => x !== v))} /><span>{t}</span></label>)}</div>;
-}
 const useAlive = () => (useS().players ?? []).filter(p => p.status === 'active');
 function PickSheet({ g }: { g: Game }) {
   const s = useS(), ui = useUi(), edit = useChange(), live = g.status === 'live', alive = useAlive().filter(p => !live || !g.roster.some(r => r.pid === p.id)), [on, set] = useState(g.roster.flatMap(r => r.pid ?? []));
@@ -89,32 +89,7 @@ function PickSheet({ g }: { g: Game }) {
   }}>{alive.length ? <Checks of={alive.map(p => [p.id, label(p)])} on={on} set={set} /> : <p className="note">現役球員都在名單上了。</p>}</Sheet>;
   return <Sheet title="勾選球員" go="更新名單" act={() => {
     edit(g, c => ({ roster: addTo(c.roster.filter(r => !alive.some(p => p.id === r.pid) || on.includes(r.pid!)), alive.filter(p => on.includes(p.id)).map(entry)) }), '勾選名單'); ui.close();
-  }}><p className="dim">取消勾選會從名單移除。</p>{alive.length ? <Checks of={alive.map(p => [p.id, label(p)])} on={on} set={set} /> : <p className="note">還沒有現役球員，請先到「球員」新增或請家長登錄。</p>}</Sheet>;
-}
-function PasteSheet({ g, text = '' }: { g: Game; text?: string }) {
-  const ui = useUi(), players = useS().players ?? [], [t, set] = useState(text);
-  return <Sheet title="貼上接龍" go="比對球員" act={async () => {
-    if (!t.trim()) return ui.toast('請先貼上接龍文字');
-    ui.open(<MatchSheet g={g} text={t} lines={readChain(t, players, await ops.aliases(db))} />);
-  }}><p className="dim">從 LINE 複製整段接龍貼進來。系統不會保存這段文字。</p><Field label="接龍文字"><textarea rows={8} value={t} onChange={e => set(e.target.value)} placeholder={'1. 小恩\n2. 哲爸 +1'} /></Field></Sheet>;
-}
-const GUEST = 'guest', TAG = { ok: ['已對上', 'ok'], ask: ['需要選擇', 'warn'], skip: ['略過', ''] } as const;
-function MatchSheet({ g, lines, text }: { g: Game; lines: Line[]; text: string }) {
-  const s = useS(), ui = useUi(), edit = useChange(), alive = useAlive(), [sel, setSel] = useState(lines.map(l => l.ids));
-  return <Sheet title="確認比對結果" go="加入名單" act={() => {
-    const learn: Record<string, string[]> = {}, add: Entry[] = [];
-    lines.forEach((l, i) => {
-      const ids = sel[i].filter(v => v !== GUEST); if (l.key && ids.length && ids.join() !== l.ids.join()) learn[l.key] = ids;
-      sel[i].forEach(v => { const p = alive.find(x => x.id === v); if (v === GUEST) add.push(guest((l.key || '支援學長').slice(0, 12))); else if (p) add.push(entry(p)); });
-    });
-    const n = addTo(g.roster, add).length - g.roster.length;
-    if (n) edit(g, c => ({ roster: addTo(c.roster, add) }), '貼上接龍');
-    if (Object.keys(learn).length) ops.learnAlias(db, learn).catch(e => ui.toast(say(e)));
-    ui.close(); ui.toast(n ? `已加入 ${n} 人` : '沒有新的人需要加入');
-  }}><p className="dim">手動選過的稱呼會記住，下次自動對上。沒有選人的列會略過。</p><ul>{lines.map((l, i) => <li key={i}><div className="row sp"><b className="raw">{l.raw}</b><span className={`tag ${TAG[l.st][1]}`}>{TAG[l.st][0]}</span></div>
-    <p className="dim">{l.ids.map(k => `${s.players!.find(p => p.id === k)!.name}${g.roster.some(r => r.pid === k) ? '（已在名單）' : ''}`).join('、') || l.why || '找不到對應的球員'}</p>
-    <details open={l.st === 'ask'}><summary>{l.st === 'ask' ? '選擇球員，可複選' : '更改'}</summary><Checks of={[...alive.map(p => [p.id, p.name] as [string, string]), [GUEST, '加為支援學長']]} on={sel[i]} set={v => setSel(sel.map((x, k) => k === i ? v : x))} /></details></li>)}</ul>
-    <button type="button" onClick={() => ui.open(<PasteSheet g={g} text={text} />)}>重貼</button></Sheet>;
+  }}><p className="dim">取消勾選會從名單移除。</p>{alive.length ? <Checks of={alive.map(p => [p.id, label(p)])} on={on} set={set} /> : <p className="note">還沒有現役球員。請用「貼上名單」，或到「球員」新增。</p>}</Sheet>;
 }
 function GuestSheet({ g }: { g: Game }) {
   const s = useS(), ui = useUi(), edit = useChange(), old = useAlive().filter(p => p.type === 'guest' && !g.roster.some(r => r.pid === p.id));
@@ -135,6 +110,7 @@ function GuestSheet({ g }: { g: Game }) {
 /* ---------- 球場 ---------- */
 const XY = [[200, 218], [200, 312], [298, 212], [252, 156], [102, 212], [148, 156], [78, 98], [200, 58], [322, 98], [342, 292]];
 export function FieldMap({ g, sel, pick }: { g: Game; sel?: string | null; pick?: (p: string) => void }) {
+  const no = useNo();
   return <svg id="field" viewBox="0 0 400 352" role={pick ? 'group' : 'img'} aria-label={`守備位置圖：${POS.map(p => `${p} ${at(g, p)?.name ?? '未定'}`).join('，')}`}>
     <path d="M200 296 4 100Q200-84 396 100Z" fill="#3c8f55" /><path d="M200 296 52 148Q200 6 348 148Z" fill="#348449" /><path d="M200 312 92 204Q200 70 308 204Z" fill="#c4683c" /><path d="M200 278 146 224 200 170 254 224Z" fill="#3c8f55" />
     <circle cx="200" cy="224" r="15" fill="#c4683c" /><circle cx="200" cy="292" r="21" fill="#c4683c" /><path d="M200 292 6 98M200 292 394 98" stroke="#fff" strokeWidth="2.5" />
@@ -144,20 +120,20 @@ export function FieldMap({ g, sel, pick }: { g: Game; sel?: string | null; pick?
       const act = pick && { className: 'spot', role: 'button', tabIndex: 0, 'data-p': p, 'aria-label': `${p}，${r?.name ?? '未定'}`, onClick: () => pick(p), onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(p); } } };
       return <g key={p} {...act}><circle className="hit" cx={x} cy={y + 7} r="32" fill="transparent" />
         <circle cx={x} cy={y} r={on ? 21 : 17} fill={on ? '#ffd84d' : r ? '#fff' : '#17603a'} stroke={on ? '#17201a' : '#fff'} strokeWidth="2" strokeDasharray={r || on ? undefined : '4 4'} />
-        {r ? <text x={x} y={y + 6} textAnchor="middle" fontSize="16" className="num" fill="#17201a">{r.no || '–'}</text> : pick && <text x={x} y={y + 7} textAnchor="middle" fontSize="20" fontWeight="700" fill={on ? '#17201a' : '#fff'}>+</text>}
+        {r ? <text x={x} y={y + 6} textAnchor="middle" fontSize="16" className="num" fill="#17201a">{no(r) || '–'}</text> : pick && <text x={x} y={y + 7} textAnchor="middle" fontSize="20" fontWeight="700" fill={on ? '#17201a' : '#fff'}>+</text>}
         <text x={x} y={y + 36} textAnchor="middle" fontSize="16" fontWeight="700" fill="#fff" stroke="#123d25" strokeWidth="4" paintOrder="stroke">{r ? [...r.name.replace(/\s/g, '')].slice(-5).join('') : p}</text></g>;
     })}</svg>;
 }
 /* 選人面板：先列還沒排的人，常守這個位置的排最前面 */
 export function Tray({ g, sel, back, done, choose }: { g: Game; sel: string; back?: () => void; done: () => void; choose: (id: string) => void }) {
-  const s = useS(), cur = at(g, sel), fit = (r: Entry) => !!s.players?.find(p => p.id === r.pid)?.pos.includes(sel), rank = (r: Entry) => r === cur ? 0 : r.pos ? 3 : fit(r) ? 1 : 2;
+  const s = useS(), no = useNo(), cur = at(g, sel), fit = (r: Entry) => !!s.players?.find(p => p.id === r.pid)?.pos.includes(sel), rank = (r: Entry) => r === cur ? 0 : r.pos ? 3 : fit(r) ? 1 : 2;
   return <div id="tray" role="region" aria-label={`選擇${sel}`}><div className="row sp top"><h2>{sel}選誰？</h2><div className="row" style={{ flex: 'none' }}>{back && <button onClick={back}>復原</button>}<button className="go" onClick={done}>完成</button></div></div>
-    {g.roster.length ? <div className="cand">{[...g.roster].sort((a, b) => rank(a) - rank(b)).map(r => <button key={r.id} onClick={() => choose(r.id)} className={r === cur ? 'cur' : fit(r) && !r.pos ? 'fit' : ''}><span className="num">{r.no || '–'}</span><span>{r.name}</span><span className="dim">{r === cur ? '點一下取消' : r.pos ? `現在：${r.pos}` : fit(r) ? '常守這裡' : r.guest ? '支援' : '未排'}</span></button>)}</div> : <p>名單還沒有人，請先貼上接龍或勾選球員。</p>}</div>;
+    {g.roster.length ? <div className="cand">{[...g.roster].sort((a, b) => rank(a) - rank(b)).map(r => <button key={r.id} onClick={() => choose(r.id)} className={r === cur ? 'cur' : fit(r) && !r.pos ? 'fit' : ''}><span className="num">{no(r) || '–'}</span><span>{r.name}</span><span className="dim">{r === cur ? '點一下取消' : r.pos ? `現在：${r.pos}` : fit(r) ? '常守這裡' : r.guest ? '支援' : '未排'}</span></button>)}</div> : <p>名單還沒有人，請先貼上接龍或勾選球員。</p>}</div>;
 }
 
 /* ---------- 棒次拖拉 ---------- */
 function Lineup({ g, ed }: { g: Game; ed: boolean }) {
-  const s = useS(), ui = useUi(), edit = useChange(), ul = useRef<HTMLUListElement>(null);
+  const s = useS(), no = useNo(), ui = useUi(), edit = useChange(), ul = useRef<HTMLUListElement>(null);
   const to = (id: string, i: number) => { const n = g.roster.find(r => r.id === id)!.name; edit(g, c => ({ roster: move(c.roster, id, i) }), '調整棒次'); ui.toast(`${n}改為第 ${i + 1} 棒`); };
   // 拖拉時不讓瀏覽器當成捲動，否則放開後的下一次點擊會被吃掉
   useEffect(() => { const u = ul.current!, f = (e: TouchEvent) => { if ((e.target as Element).closest('.grip')) e.preventDefault(); }; u.addEventListener('touchstart', f, { passive: false }); return () => u.removeEventListener('touchstart', f); }, []);
@@ -187,7 +163,7 @@ function Lineup({ g, ed }: { g: Game; ed: boolean }) {
   const key = (e: KeyboardEvent<HTMLButtonElement>, id: string, i: number) => { const d = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!d) return; e.preventDefault(); if (g.roster[i + d]) { const b = e.currentTarget; flushSync(() => to(id, i + d)); b.focus(); } };
   const drop = (r: Entry) => { edit(g, c => ({ roster: c.roster.filter(x => x.id !== r.id) }), `移除 ${r.name}`); ui.toast(`已移除 ${r.name}，可在「更多」還原`); };
   return <ul ref={ul}>{g.roster.map((r, i) => <li key={r.id} className="lu"><span className="num">{String(i + 1)}</span>
-    <span><b>{r.name}</b> <span className="num">{r.no && `#${r.no}`}</span> {r.guest && <span className="tag">支援</span>} {r.pid && s.kids.includes(r.pid) && <span className="tag ok">我的小孩</span>}<br /><span className="dim">{r.pos || '未排守位'}</span></span>
+    <span><b>{r.name}</b> <span className="num">{no(r) && `#${no(r)}`}</span> {r.guest && <span className="tag">支援</span>} {r.pid && s.kids.includes(r.pid) && <span className="tag ok">我的小孩</span>}<br /><span className="dim">{r.pos || '未排守位'}</span></span>
     {ed && <span className="mv"><button className="red" aria-label={`移除${r.name}`} onClick={() => drop(r)}>✕</button><button className="grip" aria-label={`${r.name}，第 ${i + 1} 棒。拖曳或按上下鍵調整`} onPointerDown={e => down(e, r.id)} onKeyDown={e => key(e, r.id, i)}><svg viewBox="0 0 22 16" aria-hidden="true"><path d="M1 2h20M1 8h20M1 14h20" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" /></svg></button></span>}</li>)}
     {!g.roster.length && <li className="dim">還沒有人。{ed ? '可以貼上 LINE 接龍，或直接勾選球員。' : '等隊務設定名單。'}</li>}</ul>;
 }
@@ -244,7 +220,7 @@ export function GamePage({ id }: { id: string }) {
     edit(g, { roster: x.roster }, '排守備位置'); if (x.next === null) end(); else setSel(x.next); if (x.say) ui.toast(x.say);
   };
   const back = () => { const x = steps.at(-1)!; setSteps(steps.slice(0, -1)); setSel(x.sel); edit(g, { roster: x.roster }, '排守備位置'); };
-  return <><Hero g={g} full sel={sel} pick={ed ? setSel : undefined} /><div className="in"><section><div className="row sp"><h2>出賽名單</h2>{g.status === 'live' && s.isStaff && <div className="row"><button onClick={() => ui.open(<PickSheet g={g} />)}>加入晚到的球員</button><button onClick={() => ui.open(<GuestSheet g={g} />)}>加入學長</button></div>}{ed && <div className="row"><button className="go" onClick={() => ui.open(<PasteSheet g={g} />)}>貼上接龍</button><button onClick={() => ui.open(<PickSheet g={g} />)}>勾選球員</button><button onClick={() => ui.open(<GuestSheet g={g} />)}>加入學長</button></div>}</div>
+  return <><Hero g={g} full sel={sel} pick={ed ? setSel : undefined} /><div className="in"><section><div className="row sp"><h2>出賽名單</h2>{g.status === 'live' && s.isStaff && <div className="row"><button onClick={() => ui.open(<PickSheet g={g} />)}>加入晚到的球員</button><button onClick={() => ui.open(<GuestSheet g={g} />)}>加入學長</button></div>}{ed && <div className="row"><button className="go" onClick={() => ui.open(<PasteSheet g={g} />)}>貼上名單</button><button onClick={() => ui.open(<PickSheet g={g} />)}>勾選球員</button><button onClick={() => ui.open(<GuestSheet g={g} />)}>加入學長</button></div>}</div>
     <p className="dim" style={{ marginTop: 6 }}>{ed ? '按住右邊的三條線，上下拖拉調整棒次。守備位置請點上方球場來排。' : g.live ? '這是開賽時的名單，換人請看下方的記錄。' : '排列順序就是棒次。'}</p><Lineup g={g} ed={ed} /></section>{s.oldLive && s.isStaff && g.status === 'set' && <p className="note"><b>要先更新 Firebase 的安全規則</b>，才能開始比賽和記錄。</p>}{(g.status === 'set' || g.status === 'live') && !s.oldLive && <Claims g={g} />}{g.live && <LiveBox g={g} />}</div>
     {open && <Tray g={g} sel={sel} back={steps.length ? back : undefined} done={end} choose={choose} />}</>;
 }

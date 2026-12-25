@@ -50,7 +50,10 @@ export const sha256 = async (s: string) =>
   [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
 
 export const emptyPlayer: PlayerForm = { name: '', no: '', school: '國小', grade: '', throws: '', bats: '', pos: [], type: 'team', status: 'active', isNew: false };
-/** 找出可能重複的球員：暱稱相同，或現役球員背號相同 */
+/** 只問年級，學籍由年級推算。沒填年級時不顯示學籍，資料庫裡的預設值不代表真的是國小 */
+export const schoolOf = (grade: string, old: string) => /[七八九]/.test(grade) ? '國中' : grade ? '國小' : old;
+export const about = (p: PlayerForm) => p.grade ? `${p.school} ${p.grade}`.trim() : p.school === '國中' ? '國中' : '';
+/** 找出可能重複的球員：名字相同，或現役球員背號相同 */
 export const findDup = (list: Player[], f: PlayerForm, id?: string) => {
   const others = list.filter(p => p.id !== id && p.status !== 'hidden');
   return others.find(p => p.name === f.name) ?? (f.no && f.status === 'active' ? others.find(p => p.status === 'active' && p.no === f.no) : undefined);

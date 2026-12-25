@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { db } from './firebase';
-import { cleanCode, emptyPlayer, findDup, POS, type Player, type PlayerForm } from './model';
+import { about, cleanCode, emptyPlayer, findDup, POS, schoolOf, type Player, type PlayerForm } from './model';
+import { PasteSheet } from './importlist';
 import * as ops from './ops';
 import { codes, useS } from './session';
 import { CopyBox, Field, Pick, say, Sheet, useUi } from './ui';
@@ -18,10 +19,10 @@ export function LinkSheet({ name, code, own }: { name: string; code: string; own
 
 export function PlayerSheet({ old }: { old?: Player }) {
   const s = useS(), ui = useUi(), [f, setF] = useState<PlayerForm>(old ?? { ...emptyPlayer, isNew: !s.isStaff }), [agree, setAgree] = useState(false), [seen, setSeen] = useState('');
-  const up = (x: Partial<PlayerForm>) => setF({ ...f, ...x }), form = { ...f, name: f.name.trim(), no: f.no.replace(/\D/g, '') };
+  const up = (x: Partial<PlayerForm>) => setF({ ...f, ...x }), form = { ...f, name: f.name.trim(), no: f.no.replace(/\D/g, ''), school: schoolOf(f.grade, f.school) };
   const dup = findDup(s.players ?? [], form, old?.id), key = `${form.name}|${form.no}`, parent = !old && !s.isStaff;
   const act = async () => {
-    if (!form.name) return ui.toast('請填暱稱');
+    if (!form.name) return ui.toast('請填名字');
     if (parent && !agree) return ui.toast('請先勾選同意');
     if (dup && seen !== key) return setSeen(key);
     if (old) { await ops.editPlayer(db, s.who, old, form); ui.close(); return ui.toast('已儲存'); }
@@ -30,19 +31,18 @@ export function PlayerSheet({ old }: { old?: Player }) {
     ui.open(<LinkSheet name={form.name} code={code} own={parent} />);
   };
   return <Sheet title={old ? '修改資料' : s.isStaff ? '新增球員' : '登錄我的小孩'} go={old ? '儲存' : dup && seen === key ? '確定是不同人' : '登錄'} act={act}>
-    {!old && <p className="dim">請用暱稱，隊友看到的就是這個名字。</p>}
-    <div className="two"><Field label="暱稱"><input value={f.name} maxLength={10} onChange={e => up({ name: e.target.value })} /></Field>
-      <Field label="背號（可之後補）"><input inputMode="numeric" value={f.no} maxLength={3} onChange={e => up({ no: e.target.value.replace(/\D/g, '') })} /></Field>
-      <Field label="學籍"><Pick v={f.school} set={v => up({ school: v })} of={[...(f.type === 'guest' ? [['', '未填'] as [string, string]] : []), '國小', '國中']} /></Field>
-      <Field label="年級（選填）"><Pick v={f.grade} set={v => up({ grade: v })} of={GRADE} /></Field>
+    {!old && <p className="dim">只有名字必填。請和教練名單上的寫法一樣，貼名單時才會自動對上。</p>}
+    <Field label="名字"><input value={f.name} maxLength={10} onChange={e => up({ name: e.target.value })} /></Field>
+    <details open={!!old}><summary>其他資訊（選填，之後再補也可以）</summary><div className="two"><Field label="背號"><input inputMode="numeric" value={f.no} maxLength={3} onChange={e => up({ no: e.target.value.replace(/\D/g, '') })} /></Field>
+      <Field label="年級"><Pick v={f.grade} set={v => up({ grade: v })} of={GRADE} /></Field>
       <Field label="投球慣用手"><Pick v={f.throws} set={v => up({ throws: v })} of={HAND} /></Field>
       <Field label="打擊慣用手"><Pick v={f.bats} set={v => up({ bats: v })} of={HAND} /></Field></div>
-    <fieldset><legend>守備位置，可複選</legend><div className="chips">{POS.map(p => <label key={p}><input type="checkbox" checked={f.pos.includes(p)} onChange={e => up({ pos: e.target.checked ? [...f.pos, p] : f.pos.filter(x => x !== p) })} /><span>{p}</span></label>)}</div></fieldset>
+    <fieldset><legend>守備位置，可複選</legend><div className="chips">{POS.map(p => <label key={p}><input type="checkbox" checked={f.pos.includes(p)} onChange={e => up({ pos: e.target.checked ? [...f.pos, p] : f.pos.filter(x => x !== p) })} /><span>{p}</span></label>)}</div></fieldset></details>
     {s.isStaff && <Field label="身分"><Pick v={f.type} set={v => up({ type: v as PlayerForm['type'], school: v === 'team' && !f.school ? '國小' : f.school })} of={[['team', '本隊球員'], ['guest', '支援球員（學長）']]} /></Field>}
     {old && old.status !== 'hidden' && <Field label="狀態"><Pick v={f.status} set={v => up({ status: v as PlayerForm['status'] })} of={[['active', '現役'], ['left', '離隊，保留歷史數據']]} /></Field>}
     {parent && <><div className="note">只收集這一頁的資料，用來安排名單和計算數據。知道球隊通行碼的人都看得到。你可以隨時修改，也可以請管理員永久刪除。</div>
       <label className="check"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} /><span>我是家長或監護人，同意這樣使用孩子的資料</span></label></>}
-    {dup && seen === key && <p role="alert" style={{ marginTop: 12 }}><b className="warn">已經有 {dup.name}{dup.no && ` #${dup.no}`}。</b>如果是同一位，請向另一位家長或隊務索取家庭連結。確定是不同人，請再按一次。</p>}
+    {dup && seen === key && <p role="alert" style={{ marginTop: 12 }}><b className="warn">已經有 {dup.name}{dup.no && ` #${dup.no}`}。</b>如果是同一位，請向另一位家長或隊務索取家庭連結。確定是不同人，請再按一次；同名時建議在名字後面加上能區分的字，例如「（大）」。</p>}
   </Sheet>;
 }
 
@@ -85,15 +85,15 @@ export function PlayersPage() {
   const s = useS(), ui = useUi(), all = s.players;
   if (!all) return <p className="loading">讀取中…</p>;
   const li = (p: Player) => <li key={p.id}><button className="item" onClick={() => { location.hash = `player-${p.id}`; }}><span className="jer num">{p.no || '–'}</span>
-    <span><b>{p.name}</b> <Tags p={p} /><br /><span className="dim">{[p.school, p.grade, p.pos.join('、')].filter(Boolean).join('，')}</span></span><span aria-hidden="true">›</span></button></li>;
+    <span><b>{p.name}</b> <Tags p={p} /><br /><span className="dim">{[about(p), p.pos.join('、')].filter(Boolean).join('，')}</span></span><span aria-hidden="true">›</span></button></li>;
   const part = (t: string, f: (p: Player) => boolean) => { const a = all.filter(f); return a.length > 0 && <section><h2>{t}（{a.length}）</h2><ul>{a.map(li)}</ul></section>; };
   const mine = all.filter(p => s.kids.includes(p.id));
   return <div className="in"><section><h1>球員</h1><div className="row" style={{ marginTop: 14 }}>
-    <button className="go" onClick={() => ui.open(<PlayerSheet />)}>{s.isStaff ? '新增球員' : '登錄我的小孩'}</button><button onClick={() => ui.open(<CodeSheet />)}>輸入家庭短碼</button></div>
+    <button className="go" onClick={() => ui.open(<PlayerSheet />)}>{s.isStaff ? '新增球員' : '登錄我的小孩'}</button>{s.isStaff && <button onClick={() => ui.open(<PasteSheet />)}>貼上名單匯入</button>}<button onClick={() => ui.open(<CodeSheet />)}>輸入家庭短碼</button></div>
     {!s.isStaff && !mine.length && <p className="note">孩子已經在名單上？請向隊務索取家庭連結，不要重複登錄。</p>}</section>
     {mine.length > 0 && <section><h2>我的小孩</h2><ul>{mine.map(li)}</ul></section>}
     {part('現役', p => p.status === 'active' && p.type === 'team')}{part('支援球員', p => p.status === 'active' && p.type === 'guest')}{part('離隊', p => p.status === 'left')}{part('已隱藏', p => p.status === 'hidden')}
-    {!all.length && <p className="note">還沒有球員。{s.isStaff ? '可以先新增，或把球隊連結和通行碼傳到群組，請家長登錄。' : '你可以第一個登錄。'}</p>}</div>;
+    {!all.length && <p className="note">還沒有球員。{s.isStaff ? '把教練整理的名單貼進來就能一次匯入，只需要名字。' : '你可以第一個登錄。'}</p>}</div>;
 }
 
 export function PlayerPage({ id }: { id: string }) {
@@ -103,7 +103,7 @@ export function PlayerPage({ id }: { id: string }) {
   const long = p.no.length > 2;
   return <div className="hero"><div className="in solo"><div><p className="dim"><a href="#players" style={{ color: '#fff' }}>回到球員名單</a></p><div className="card" style={{ marginTop: 10 }}>
     <svg viewBox="0 0 200 200" role="img" aria-label={`背號 ${p.no || '未定'}`}><path d="M68 14 22 34 4 86 38 98 46 80V190H154V80L162 98 196 86 178 34 132 14Q100 40 68 14Z" fill="#fff" /><path d="M68 14Q100 40 132 14L140 18Q100 54 60 18ZM4 86 38 98 41 91 7 79ZM196 86 162 98 159 91 193 79ZM46 180H154V190H46Z" fill="#c4683c" /><text x="100" y="72" textAnchor="middle" fontSize="22" fontWeight="900" fill="#17201a">{[...p.name].slice(0, 5).join('')}</text><text x="100" y={long ? 142 : 150} textAnchor="middle" fontSize={long ? 52 : 76} className="num" fill="#17603a">{p.no || '?'}</text></svg>
-    <div><h1>{p.name}</h1><p style={{ marginTop: 6 }}>{[p.school, p.grade].filter(Boolean).join(' ')}</p><p>{p.pos.join('、') || '守位未填'}</p>
+    <div><h1>{p.name}</h1><p style={{ marginTop: 6 }}>{about(p)}</p><p>{p.pos.join('、') || '守位未填'}</p>
       <p className="dim">{[p.throws && `${p.throws}投`, p.bats && (p.bats === '左右' ? '左右開弓' : `${p.bats}打`)].filter(Boolean).join('，')}</p><p><Tags p={p} /></p></div></div>
     {s.canEdit(id) && <div className="row" style={{ marginTop: 16 }}><button onClick={() => ui.open(<PlayerSheet old={p} />)}>修改資料</button>
       {mine && code && <button className="ghost" onClick={() => ui.open(<LinkSheet name={p.name} code={code} own />)}>家庭連結</button>}
