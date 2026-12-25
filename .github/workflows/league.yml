@@ -1,0 +1,27 @@
+# 定時抓聯盟公開的賽程，存到 league-data 分支給網站讀取。不需要任何金鑰。
+name: 同步聯盟賽程
+on:
+  schedule:
+    - cron: '23 */3 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main, claude/app]
+    paths: ['league/**', '.github/workflows/league.yml']
+permissions:
+  contents: write
+concurrency: league
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git fetch origin league-data
+          git worktree add ../data -B league-data origin/league-data
+          node league/fetch.mjs ../data/schedule.json
+          cd ../data
+          git add schedule.json
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m 'data: update league schedule'
+          git push origin league-data

@@ -21,7 +21,15 @@ export interface Entry { id: string; pid: string | null; name: string; no: strin
 export interface GameForm {
   date: string; time: string; meet: string; opp: string; venue: string; type: string; side: string; mins: number; need: number; note: string;
 }
-export interface GameData extends GameForm { status: GameStatus; moved: boolean; roster: Entry[]; pids: string[]; at: Timestamp; rev: string }
+export interface GameData extends GameForm { status: GameStatus; moved: boolean; roster: Entry[]; pids: string[]; at: Timestamp; rev: string; lg?: Lg }
+/** 上次從聯盟賽程讀到的內容，用來判斷聯盟那邊有沒有改 */
+export interface Lg { season: string; no: string; date: string; time: string; venue: string; opp: string; us: number | null; them: number | null }
+/** 球隊的聯盟設定：我們是哪一隊、新比賽預設提早幾分鐘集合 */
+export interface League { team: string; lead: number }
+export interface Schedule {
+  url: string; title: string; season: string; checked: string; error: string;
+  games: { no: string; date: string; time: string; a: string; b: string; sa: number | null; sb: number | null; venue: string; note: string }[];
+}
 export interface Game extends GameData { id: string }
 
 /* 不含容易看錯的 I、L、O、0、1 */

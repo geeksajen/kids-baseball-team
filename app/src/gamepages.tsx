@@ -3,6 +3,8 @@ import { flushSync } from 'react-dom';
 import { db } from './firebase';
 import { addTo, assign, at, clock, day, DH, entry, fmt, guest, move, readChain, readNotice, shareText, short, SIDES, split, SPOTS, STATUS, toM, toT, TYPES, weekend, type Line } from './games';
 import { emptyPlayer, POS, type Entry, type Game, type GameData, type GameForm, type Player } from './model';
+import { result } from './league';
+import { LeagueNote } from './leagueui';
 import * as ops from './ops';
 import { base } from './players';
 import { change, useS } from './session';
@@ -185,21 +187,21 @@ function Lineup({ g, ed }: { g: Game; ed: boolean }) {
 
 /* ---------- 頁面 ---------- */
 const white = { background: '#fff', color: '#14331f' };
-const Badge = ({ g, light }: { g: Game; light?: boolean }) => <><span className={`tag ${g.status === 'set' ? 'ok' : g.status === 'cancel' ? 'warn' : ''}`} style={light ? white : undefined}>{STATUS[g.status]}</span>{g.moved && g.status === 'draft' && <> <span className="tag warn" style={light ? white : undefined}>已延期，待確認</span></>}</>;
+const Badge = ({ g, light }: { g: Game; light?: boolean }) => <><span className={`tag ${g.status === 'set' ? 'ok' : g.status === 'cancel' ? 'warn' : ''}`} style={light ? white : undefined}>{STATUS[g.status]}</span>{g.moved && g.status === 'draft' && <> <span className="tag warn" style={light ? white : undefined}>{g.lg ? '賽程已變更' : '已延期'}，待確認</span></>}</>;
 const OldRules = () => useS().oldRules ? <div className="in"><p className="note"><b>資料庫的安全規則還沒更新。</b>比賽功能要等管理員到 Firebase 主控台貼上新的規則後才能使用。</p></div> : null;
 
 export function GamesPage() {
   const s = useS(), ui = useUi();
   if (!s.games || !s.players) return <p className="loading">讀取中…</p>;
   const { up, old } = split(s.games), next = up[0];
-  const li = (g: Game) => <li key={g.id}><button className="item" onClick={() => { location.hash = `game-${g.id}`; }}><span className="num">{fmt(g.date).split('（')[0]}<br />（{fmt(g.date).split('（')[1]}</span><span><b>對 {g.opp}</b><br /><span className="dim">{g.time}，{g.venue}，{g.roster.length} 人</span></span><span><Badge g={g} /></span></button></li>;
+  const li = (g: Game) => <li key={g.id}><button className="item" onClick={() => { location.hash = `game-${g.id}`; }}><span className="num">{fmt(g.date).split('（')[0]}<br />（{fmt(g.date).split('（')[1]}</span><span><b>對 {g.opp}</b>{result(g) && <> <span className="num">{result(g)}</span></>}<br /><span className="dim">{g.time}，{g.venue}{g.roster.length > 0 && `，${g.roster.length} 人`}</span>{s.isStaff && s.league.gone.includes(g.id) && <><br /><span className="tag warn">聯盟賽程已沒有這場</span></>}</span><span><Badge g={g} /></span></button></li>;
   return <><OldRules />{next ? <Hero g={next} /> : <div className="hero"><div className="in"><div><h1>還沒有下一場比賽</h1><p style={{ marginTop: 8 }}>{s.isStaff ? '教練公告後，在這裡建立比賽。' : '等隊務建立後就會出現在這裡。'}</p></div></div></div>}
-    <div className="in"><section><div className="row sp"><h2>接下來的比賽</h2>{s.isStaff && !s.oldRules && <button className="go" onClick={() => ui.open(<GameSheet />)}>建立比賽</button>}</div><ul>{up.map(li)}{!up.length && <li className="dim">目前沒有</li>}</ul></section>
+    <div className="in"><section><div className="row sp"><h2>接下來的比賽</h2>{s.isStaff && !s.oldRules && <button className="go" onClick={() => ui.open(<GameSheet />)}>建立比賽</button>}</div><LeagueNote /><ul>{up.map(li)}{!up.length && <li className="dim">目前沒有</li>}</ul></section>
       {old.length > 0 && <section><h2>過去和取消的比賽</h2><ul>{old.map(li)}</ul></section>}</div></>;
 }
 function Hero({ g, full, sel, pick }: { g: Game; full?: boolean; sel?: string | null; pick?: (p: string) => void }) {
   const s = useS(), days = Math.round((day(g.date).getTime() - new Date().setHours(0, 0, 0, 0)) / 864e5);
-  return <div className="hero"><div className="in"><div><p className="dim">{full ? <a href="#games" style={{ color: '#fff' }}>回到所有比賽</a> : `${s.team!.name}　下一場比賽${days === 0 ? '：今天' : days === 1 ? '：明天' : ''}`}</p><h1 style={{ marginTop: 8 }}>對 {g.opp}</h1>
+  return <div className="hero"><div className="in"><div><p className="dim">{full ? <a href="#games" style={{ color: '#fff' }}>回到所有比賽</a> : `${s.team!.name}　下一場比賽${days === 0 ? '：今天' : days === 1 ? '：明天' : ''}`}</p><h1 style={{ marginTop: 8 }}>對 {g.opp}</h1>{result(g) && <p className="num big">{result(g)}</p>}{full && s.isStaff && s.league.gone.includes(g.id) && <p>聯盟賽程上已經沒有這場，請確認後延期或取消。</p>}
     <dl><dt>時間</dt><dd>{fmt(g.date)} {g.time}{g.meet && `，${g.meet} 集合`}</dd><dt>地點</dt><dd>{g.venue}</dd>{full && <><dt>類型</dt><dd>{g.type}，限時 {g.mins} 分鐘</dd><dt>主客</dt><dd>{g.side}</dd></>}{g.note && <><dt>備註</dt><dd>{g.note}</dd></>}</dl>
     <p><span className="num big">{g.roster.length}</span> / {g.need} 人　{short(g)}</p><div className="row" style={{ marginTop: 14 }}><Badge g={g} light /></div>
     <div className="row" style={{ marginTop: 14 }}>{full ? <GameButtons g={g} /> : <button onClick={() => { location.hash = `game-${g.id}`; }}>{s.isStaff ? '設定出賽名單' : '查看出賽名單'}</button>}</div></div>

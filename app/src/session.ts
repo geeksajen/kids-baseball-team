@@ -2,8 +2,9 @@ import { onAuthStateChanged, onIdTokenChanged, type User } from 'firebase/auth';
 import { collection, doc, onSnapshot, query, where, type DocumentData, type Query } from 'firebase/firestore';
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { anonymous, auth, db } from './firebase';
-import { byNo, sha256, type Game, type GameData, type Player, type Staff, type Team } from './model';
-import { claim, editGame, finishPurge, join, type Who } from './ops';
+import { plan, preview, readSchedule, type Plan } from './league';
+import { byNo, sha256, type Game, type GameData, type League, type Player, type Schedule, type Staff, type Team } from './model';
+import { claim, editGame, finishPurge, join, syncLeague, type Who } from './ops';
 
 /* 這支手機記得的東西：進場資料，以及孩子的短碼（資料庫只有雜湊值，查不回來） */
 const load = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? '') as T; } catch { return d; } };
@@ -20,8 +21,10 @@ type Phase = 'loading' | 'error' | 'setup' | 'gate' | 'in';
 export interface Session {
   phase: Phase; user: User | null; google: boolean; staff: Staff | null; isStaff: boolean; isAdmin: boolean;
   member: { nick: string; pass: string } | null; who: Who; team: Team | null; players: Player[] | null; kids: string[];
-  canEdit: (id: string) => boolean; games: Game[] | null; oldRules: boolean;
+  canEdit: (id: string) => boolean; games: Game[] | null; oldRules: boolean; league: LeagueState;
 }
+/** old：主控台的規則還沒更新。url 是設定的網址，data 是最近一次抓到的賽程（網址不符時為 null） */
+export interface LeagueState { old: boolean; ready: boolean; url: string; conf: League | null; data: Schedule | null; feed: Schedule | null; gone: string[]; failed: boolean }
 export const Ctx = createContext<Session>(null as unknown as Session);
 export const useS = () => useContext(Ctx);
 
@@ -73,6 +76,23 @@ export const change = (w: Who, shown: Game, x: Partial<GameData> | ((g: Game) =>
   done.then(() => { if (ahead[game.id]?.rev === game.rev) clear(); }, e => { clear(); fail(e); });
 };
 
+/* 賽程由 GitHub 定時抓取後放在這個公開檔案，內容只有聯盟本來就公開的資料 */
+const FEED = 'https://raw.githubusercontent.com/geeksajen/kids-baseball-team/league-data/schedule.json';
+function useFeed(on: boolean) {
+  const [d, set] = useState<Schedule | null>(() => readSchedule(load('kbt-league', null)));
+  useEffect(() => {
+    if (!on) return;
+    let last = 0;
+    const get = () => {
+      if (document.hidden || Date.now() - last < 6e5) return; last = Date.now();
+      fetch(FEED).then(r => r.ok ? r.json() : null).then(x => { const v = readSchedule(x); if (v) { set(v); save('kbt-league', v); } }).catch(() => { last = 0; });
+    };
+    get(); document.addEventListener('visibilitychange', get); return () => document.removeEventListener('visibilitychange', get);
+  }, [on]);
+  return d;
+}
+const NONE: Plan = { create: [], update: [], gone: [] }, tries = new Set<string>();
+
 export function useSession(): Session {
   const [user, setUser] = useState<User | null>(null), [failed, setFailed] = useState(false), [, tick] = useState(0);
   useEffect(() => {
@@ -97,6 +117,18 @@ export function useSession(): Session {
   const rawGames = useList<GameData>(on && v2 === null ? () => query(collection(db, 'games')) : null, `games|${uid}|${on}|${v2 === null}`) as Game[] | null;
   const isAdmin = staff?.role === 'admin', nick = staff?.name ?? '';
   useEffect(() => { if (isAdmin && v2 === null) finishPurge(db, { uid, nick }).catch(() => {}); }, [isAdmin, v2, uid, nick]);
+  const link = useDocData<{ url: string }>(on ? 'public/league' : null, uid), conf = useDocData<League>(on && link !== undefined && link !== 'denied' ? 'league/main' : null, `${uid}|${member?.pass}`), feed = useFeed(on && link !== undefined && link !== 'denied');
+  const url = link && link !== 'denied' ? link.url : '', lconf = conf && conf !== 'denied' ? conf : null, data = feed && url === feed.url ? feed : null, [sync, setSync] = useState({ busy: false, failed: false });
+  const shown = rawGames && rawGames.map(g => front[g.id] ?? g), p = data && lconf && shown && on ? plan(data, lconf, team as Team, shown) : NONE;
+  // 隊務開啟網站時自動存進資料庫；同樣的內容每次開啟只試一次，避免失敗時一直重送
+  const todo = isStaff && (p.create.length || p.update.length) ? JSON.stringify([uid, data, lconf, p.create.map(g => g.id), p.update.map(u => [u.g.id, u.x])]) : '';
+  useEffect(() => {
+    if (!todo || sync.busy || tries.has(todo) || !data || !lconf || !team || team === 'denied') return;
+    tries.add(todo); setSync({ busy: true, failed: false }); // 一次只跑一個，兩個同時寫會互相退回
+    syncLeague(db, { uid, nick }, data, lconf, team).then(() => setSync({ busy: false, failed: false }), e => { console.warn('league', e); setSync({ busy: false, failed: true }); });
+    // todo 已經代表全部內容
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todo, sync.busy]);
   const kids = useKids(uid, on);
   useEffect(() => { // 換身分後把孩子帶過來
     if (on) for (const [pid, code] of Object.entries(codes.get())) claim(db, uid, code).then(x => { if (!x) codes.drop(pid); }).catch(() => {});
@@ -107,6 +139,7 @@ export function useSession(): Session {
   return {
     phase, user, google: isGoogle, staff, isStaff, isAdmin: staff?.role === 'admin', member, team: on ? team : null, kids,
     who: { uid, nick: staff?.name ?? member?.nick ?? '' }, players: players && [...players].sort(byNo), canEdit: id => isStaff || kids.includes(id),
-    games: oldRules ? [] : rawGames && rawGames.map(g => front[g.id] ?? g), oldRules,
+    games: oldRules ? [] : shown && (isStaff ? shown : preview(shown, p)), oldRules,
+    league: { old: link === 'denied', ready: link !== undefined && (link === 'denied' || conf !== undefined), url, conf: lconf, data, feed, gone: p.gone, failed: sync.failed && !!todo },
   };
 }

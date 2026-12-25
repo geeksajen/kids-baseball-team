@@ -2,6 +2,7 @@ import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { useState } from 'react';
 import { db, google, leave, wipeNext } from './firebase';
 import type { Game, GameData, LogEntry, Staff, Team } from './model';
+import { LeagueSection } from './leagueui';
 import * as ops from './ops';
 import { base, CodeSheet, Do } from './players';
 import { change, forget, me, useDocData, useList, useS } from './session';
@@ -53,7 +54,7 @@ function StaffArea() {
   // 連續排守位或棒次會產生很多筆，合併成一列；還原時回到這一串修改之前
   const groups = (logs ?? []).reduce<{ e: LogEntry; n: number }[]>((a, e) => {
     const top = a.at(-1);
-    if (top && e.gid && top.e.gid === e.gid && top.e.what === e.what && top.e.uid === e.uid && /^(排守備位置|調整棒次)/.test(e.what)) { top.e = { ...e, at: top.e.at }; top.n++; } else a.push({ e, n: 1 });
+    if (top && e.gid && (top.e.gid === e.gid || e.what === '匯入聯盟賽程') && top.e.what === e.what && top.e.uid === e.uid && /^(排守備位置|調整棒次|匯入聯盟賽程)/.test(e.what)) { top.e = { ...e, at: top.e.at }; top.n++; } else a.push({ e, n: 1 });
     return a;
   }, []);
   const back = async (e: LogEntry) => {
@@ -65,17 +66,18 @@ function StaffArea() {
     const p = s.players?.find(x => x.id === e.pid); if (!p) return ui.toast('球員已經不在了'); await ops.restore(db, s.who, p, e); ui.toast('已還原成修改前的資料'); };
   const exportAll = async () => {
     const out: Record<string, unknown> = { exportedAt: new Date().toISOString(), team: s.team };
-    for (const c of ['players', 'games', 'aliases', 'staff', 'log']) out[c] = (await getDocs(collection(db, c))).docs.map(d => ({ id: d.id, ...d.data() }));
+    for (const c of ['players', 'games', 'aliases', 'league', 'staff', 'log']) out[c] = (await getDocs(collection(db, c))).docs.map(d => ({ id: d.id, ...d.data() }));
     const a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' })), d = new Date();
     a.href = u; a.download = `team-backup-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000);
   };
   return <>
     {!!asks?.length && <section><h2>申請成為隊務</h2><ul>{asks.map(a => <li key={a.id} className="row sp"><b>{a.name}</b><span className="row"><Do className="go" label="核准" act={() => ops.approve(db, a.id, a.name)} /><Do label="拒絕" act={() => ops.reject(db, a.id)} /></span></li>)}</ul><p className="dim">稱呼是對方自己填的，請先私下確認是本人。</p></section>}
-    <section><h2>邀請家長</h2><p>把這段文字貼到 LINE 群組：</p><CopyBox label="球隊連結和通行碼" text={`${s.team!.name} 紀錄簿\n${base()}\n通行碼：${pass}`} />
+    <section><h2>邀請家長</h2><p>把這段文字貼到 LINE 群組：</p>{pass ? <CopyBox label="球隊連結和通行碼" text={`${s.team!.name} 紀錄簿\n${base()}\n通行碼：${pass}`} /> : <p className="dim">讀取中…</p>}
       {s.isAdmin && <div className="row" style={{ marginTop: 10 }}><button onClick={() => ui.open(<PassSheet />)}>更換通行碼</button><button onClick={() => ui.open(<TeamSheet t={s.team!} />)}>球隊設定</button></div>}</section>
+    <LeagueSection />
     <section><h2>隊務名單</h2><ul>{(staff ?? []).map(m => <li key={m.id} className="row sp"><span><b>{m.name}</b> <span className="tag">{m.role === 'admin' ? '管理員' : '隊務'}</span> {m.title && <span className="tag">{m.title}</span>} {m.status === 'off' && <span className="tag warn">已停用</span>}</span>{s.isAdmin && m.id !== s.who.uid && <button onClick={() => ui.open(<StaffSheet id={m.id} m={m} />)}>管理</button>}</li>)}</ul>
       <p className="dim">要新增隊務，請對方進入球隊後，在「更多」用 Google 登入並提出申請。{s.isAdmin && (staff ?? []).filter(m => m.role === 'admin' && m.status === 'active').length < 2 && '建議設定兩位管理員，以免其中一位無法登入。'}</p></section>
-    <section><h2>修改紀錄</h2><ul className="logs">{groups.map(({ e, n }) => <li key={e.id}><span><b>{e.what}</b>{n > 1 && `，共 ${n} 次`}<br /><span className="dim">{e.at.toDate().toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}，{e.nick}</span></span>{e.before && <Do label="還原" act={() => back(e)} />}</li>)}</ul>{logs?.length === n && <button onClick={() => setN(n + 30)}>看更早的紀錄</button>}<p className="dim">沒有登入的人，稱呼是自己填的，只供參考。</p></section>
+    <section><h2>修改紀錄</h2><ul className="logs">{groups.map(({ e, n }) => <li key={e.id}><span><b>{e.what}</b>{n > 1 && `，共 ${n} ${e.what === '匯入聯盟賽程' ? '場' : '次'}`}<br /><span className="dim">{e.at.toDate().toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}，{e.nick}</span></span>{e.before && <Do label="還原" act={() => back(e)} />}</li>)}</ul>{logs?.length === n && <button onClick={() => setN(n + 30)}>看更早的紀錄</button>}<p className="dim">沒有登入的人，稱呼是自己填的，只供參考。</p></section>
     {s.isAdmin && <section><h2>備份</h2><p className="dim">免費版沒有自動備份，建議每個月匯出一次。檔案含有孩子的資料，請妥善保管。</p><div style={{ marginTop: 10 }}><Do label="匯出全部資料" act={exportAll} /></div></section>}</>;
 }
 

@@ -1,5 +1,6 @@
-import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
-import { newCode, sha256, type Entry, type Game, type GameData, type GameForm, type LogEntry, type Player, type PlayerData, type PlayerForm, type Staff, type Team } from './model';
+import { collection, deleteDoc, doc, getDoc, getDocs, getDocsFromServer, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
+import { newCode, sha256, type Entry, type Game, type GameData, type GameForm, type League, type LogEntry, type Player, type PlayerData, type PlayerForm, type Schedule, type Staff, type Team } from './model';
+import { plan } from './league';
 
 /* 所有寫入資料庫的動作。每個動作要附帶的紀錄與限制，都和 firestore.rules 對應。 */
 export interface Who { uid: string; nick: string }
@@ -125,6 +126,24 @@ export const editGame = (db: Firestore, w: Who, old: Game, x: Partial<GameData>,
   b.set(doc(db, 'games', old.id), data);
   b.set(l, { uid: w.uid, nick: w.nick, at: serverTimestamp(), what: `${what}（對 ${data.opp}）`, gid: old.id, pids: [...new Set([...old.pids, ...data.pids])], before: body(old), after: data });
   return { game: { id: old.id, ...data } as Game, done: b.commit() };
+};
+/* ---------- 聯盟賽程 ---------- */
+export const setLeague = async (db: Firestore, url: string, l: League | null) => {
+  const b = writeBatch(db); b.set(doc(db, 'public/league'), { url });
+  if (l) b.set(doc(db, 'league/main'), l); else b.delete(doc(db, 'league/main'));
+  await b.commit();
+};
+/** 把聯盟賽程寫進比賽。先向伺服器讀最新資料，兩位隊務同時開啟時，慢的那一位會被規則擋下 */
+export const syncLeague = async (db: Firestore, w: Who, d: Schedule, l: League, team: Team) => {
+  const now = (await getDocsFromServer(collection(db, 'games'))).docs.map(x => ({ id: x.id, ...x.data() }) as Game), p = plan(d, l, team, now);
+  for (const { id, ...g } of p.create) {
+    const log = doc(collection(db, 'log')), b = writeBatch(db), data = { ...g, at: serverTimestamp(), rev: log.id };
+    b.set(doc(db, 'games', id), data);
+    b.set(log, { uid: w.uid, nick: w.nick, at: serverTimestamp(), what: '匯入聯盟賽程', gid: id, pids: [], before: null, after: data });
+    await b.commit();
+  }
+  for (const u of p.update) await editGame(db, w, u.g, u.x, u.what).done;
+  return p.create.length + p.update.length;
 };
 /** 讀不到時（例如離線）當作沒有記住任何稱呼，仍可用暱稱比對 */
 export const aliases = async (db: Firestore): Promise<Record<string, string[]>> => { try { return (await getDoc(doc(db, 'aliases/main'))).data()?.map ?? {}; } catch { return {}; } };

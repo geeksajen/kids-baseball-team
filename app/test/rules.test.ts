@@ -33,8 +33,8 @@ describe('通行碼', () => {
   test('沒有通行碼什麼都看不到', async () => {
     await ops.addPlayer(anon('mom'), mom, kid, true);
     for (const db of [anon('out'), env.unauthenticatedContext().firestore() as unknown as Firestore]) {
-      for (const p of ['team/main', 'secrets/gate', 'staff/boss', 'members/mom']) await assertFails(getDoc(doc(db, p)));
-      for (const c of ['games', 'aliases', 'purge', 'players', 'staff', 'log', 'links', 'private', 'members', 'requests']) await assertFails(getDocs(collection(db, c)));
+      for (const p of ['league/main', 'team/main', 'secrets/gate', 'staff/boss', 'members/mom']) await assertFails(getDoc(doc(db, p)));
+      for (const c of ['games', 'aliases', 'purge', 'league', 'players', 'staff', 'log', 'links', 'private', 'members', 'requests']) await assertFails(getDocs(collection(db, c)));
       await assertFails(getDocs(query(collection(db, 'players'), where('status', 'in', ['active', 'left']))));
     }
   });

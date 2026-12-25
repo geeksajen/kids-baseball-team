@@ -18,6 +18,10 @@ npm install
 - `src/ops.ts`：所有寫入資料庫的動作，和規則互相對應。
 - 真實的球員資料、賽程與金鑰都不可放進存放庫。
 
+## 聯盟賽程
+
+`league/` 是抓賽程的程式，由 `.github/workflows/league.yml` 定時執行。GitHub 只會執行預設分支（`main`）上的排程，所以改動後要一併更新到 `main`。
+
 ## 更新網站
 
 GitHub Pages 目前使用 `claude/prototype` 分支的根目錄。先在這個分支 `npm run build`，再把 `dist/` 的 `index.html` 和 `assets/` 複製到那個分支的根目錄。
