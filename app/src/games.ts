@@ -135,4 +135,4 @@ export const split = (games: Game[], today = iso(new Date())) => {
   const k = (g: Game) => g.date + g.time, up = games.filter(g => g.status === 'live' || (g.date >= today && (g.status === 'draft' || g.status === 'set'))).sort((a, b) => +(b.status === 'live') - +(a.status === 'live') || (k(a) < k(b) ? -1 : 1));
   return { up, old: games.filter(g => !up.includes(g)).sort((a, b) => k(a) < k(b) ? 1 : -1) };
 };
-export const shareText = (g: Game, base: string) => `⚾ ${fmt(g.date)}${g.time} vs ${g.opp}\n📍 ${g.venue}${g.meet ? `\n🕘 ${g.meet} 集合` : ''}\n查看名單、幫忙記錄：${base}#game-${g.id}`;
+export const shareText = (g: Game, link: string) => `⚾ ${fmt(g.date)}${g.time} vs ${g.opp}\n📍 ${g.venue}${g.meet ? `\n🕘 ${g.meet} 集合` : ''}\n查看名單、幫忙記錄：${link}`;

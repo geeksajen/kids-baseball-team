@@ -3,18 +3,20 @@ import { db } from './firebase';
 import { about, cleanCode, emptyPlayer, findDup, POS, schoolOf, type Player, type PlayerForm } from './model';
 import { PasteSheet } from './importlist';
 import * as ops from './ops';
-import { codes, useS } from './session';
+import { codes, me, NONAME, passLink, useS } from './session';
 import { CopyBox, Field, Pick, say, Sheet, useUi } from './ui';
 
 export const base = () => location.origin + location.pathname;
 const HAND: [string, string][] = [['', '未填'], ['右', '右'], ['左', '左'], ['左右', '左右開弓']];
 const GRADE: (string | [string, string])[] = [['', '未填'], '四年級', '五年級', '六年級', '七年級', '八年級', '九年級'];
 
+export const linkText = (name: string, code: string, pass: string) => `${name}的家庭連結\n${passLink(base(), pass, `k=${code}`)}\n短碼：${code}`;
 export function LinkSheet({ name, code, own }: { name: string; code: string; own: boolean }) {
+  const s = useS();
   return <Sheet title={`${name}的家庭連結`}>
     <p>拿到這個連結的人，就能修改{name}的資料。{own ? '請存到 LINE Keep 或記事本，也可以轉傳給另一位家長。' : '請現在就私下傳給家長，不要貼到群組。關閉後就查不到了，只能重發。'}</p>
-    <CopyBox label="連結和短碼" text={`${name}的家庭連結\n${base()}#k=${code}\n短碼：${code}`} />
-    <p className="dim" style={{ marginTop: 8 }}>換手機或換瀏覽器時，先輸入球隊通行碼，再用連結或短碼就能找回。</p></Sheet>;
+    <CopyBox label="連結和短碼" text={linkText(name, code, s.pass)} />
+    <p className="dim" style={{ marginTop: 8 }}>換手機或換瀏覽器時，點這個連結就能找回。</p></Sheet>;
 }
 
 export function PlayerSheet({ old }: { old?: Player }) {
@@ -57,7 +59,12 @@ export function CodeSheet() {
 }
 
 const useClaim = () => { const s = useS(), ui = useUi(); return async (p: Player) => {
-  try { codes.add(p.id, await ops.adopt(db, s.who, p)); } catch (e) { return ui.toast((e as { code?: string }).code?.includes('permission-denied') ? '沒有認領成功，可能剛剛有別人認領了' : say(e)); }
+  try {
+    let who = s.who;
+    // 還沒填稱呼的，直接用孩子的名字當稱呼，不必另外問
+    if (!s.isStaff && s.member && who.nick === NONAME) { who = { ...who, nick: `${p.name}家長` }; await ops.rename(db, who.uid, who.nick, false, s.member.pass); me.set({ nick: who.nick, pass: s.member.pass }); }
+    codes.add(p.id, await ops.adopt(db, who, p));
+  } catch (e) { return ui.toast((e as { code?: string }).code?.includes('permission-denied') ? '沒有認領成功，可能剛剛有別人認領了' : say(e)); }
   ui.close(); location.hash = `player-${p.id}`; ui.toast(`已認領${p.name}，想補資料時按「修改資料」`);
 }; };
 const AGREE = '認領代表你是家長或監護人，並同意資料用來安排名單和計算數據。知道球隊通行碼的人都看得到。';
@@ -73,6 +80,11 @@ function ClaimPick() {
     <div className="chips">{free.map(x => <label key={x.id}><input type="radio" name="kid" checked={v === x.id} onChange={() => set(x.id)} /><span>{x.name}{x.no && ` #${x.no}`}</span></label>)}</div>
     <p className="note">{AGREE}</p><p className="dim">有兩個孩子時，再認領一次就好。這裡只列出還沒有人認領的球員。</p>
     <div className="row" style={{ marginTop: 10 }}><button type="button" onClick={() => ui.open(<PlayerSheet />)}>名單上沒有，自己登錄</button></div></Sheet>;
+}
+/** 首頁的認領入口。隊務、已經認領的人，或沒有球員可認領時不顯示 */
+export function ClaimBar() {
+  const s = useS(), ui = useUi(), free = useFree();
+  return s.isStaff || s.kids.length || !free.length ? null : <section className="row sp"><p>你是球員的家長嗎？<br /><span className="dim">不認領也能看比賽、幫忙記錄。</span></p><button className="go" onClick={() => ui.open(<ClaimPick />)}>認領我的小孩</button></section>;
 }
 function DisownSheet({ p }: { p: Player }) {
   const s = useS(), ui = useUi();

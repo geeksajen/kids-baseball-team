@@ -15,6 +15,12 @@ export const codes = {
   add: (pid: string, code: string) => save('kbt-codes', { ...codes.get(), [pid]: code }),
   drop: (pid: string) => { const c = codes.get(); delete c[pid]; save('kbt-codes', c); },
 };
+/* 群組連結帶著通行碼：#p=通行碼，或接在其他頁面後面，例如 #game-編號&p=通行碼。讀完就從網址拿掉；# 後面不會傳給網站主機 */
+const takePass = () => { const m = location.hash.match(/[#&]p=([A-Z0-9]{8})(?=&|$)/i); if (m) { const h = location.hash.replace(m[0], ''); history.replaceState(null, '', location.pathname + location.search + (h && (h.startsWith('#') ? h : `#${h.slice(1)}`))); } return m ? m[1].toUpperCase() : ''; };
+const first = takePass();
+export const passLink = (base: string, pass: string, page = '') => `${base}#${page}${pass && `${page && '&'}p=${pass}`}`;
+/** 從連結直接進來、還沒填稱呼的人 */
+export const NONAME = '家長';
 export const forget = () => { localStorage.removeItem('kbt-me'); localStorage.removeItem('kbt-codes'); };
 
 type Phase = 'loading' | 'error' | 'setup' | 'gate' | 'in';
@@ -24,6 +30,8 @@ export interface Session {
   canEdit: (id: string) => boolean; games: Game[] | null; oldRules: boolean; oldLive: boolean; league: LeagueState;
   /** 已經有人認領的球員。null 是讀取中，或主控台的規則還沒更新 */
   owners: Record<string, Owner> | null;
+  /** 目前的通行碼，用來產生群組連結 */
+  pass: string;
 }
 /** old：主控台的規則還沒更新。url 是設定的網址，data 是最近一次抓到的賽程（網址不符時為 null） */
 export interface LeagueState { old: boolean; ready: boolean; url: string; conf: League | null; data: Schedule | null; feed: Schedule | null; gone: string[]; failed: boolean }
@@ -111,7 +119,12 @@ export function useSession(): Session {
   const on = !!team && team !== 'denied';
 
   // 換了身分（例如登入 Google）時，用這支手機記得的通行碼自動進場
-  const [tried, setTried] = useState(''), stored = me.get(), auto = !!ready && known && !member && !!stored && tried !== uid;
+  const [tried, setTried] = useState(''), stored = me.get(), [key, setKey] = useState(first);
+  useEffect(() => { const f = () => { const p = takePass(); if (p) setKey(p); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  // 連結裡的通行碼優先；已經用同一個通行碼進來的，或隊務，不用再做一次
+  const byLink = !!ready && known && !!key && !staff && member?.pass !== key, auto = !!ready && known && !key && !member && !!stored && tried !== uid;
+  useEffect(() => { if (!byLink) return; const nick = member?.nick ?? stored?.nick ?? NONAME; join(db, uid, nick, key).then(() => me.set({ nick, pass: key })).catch(() => {}).finally(() => setKey('')); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [byLink, uid]);
+  const gate = useDocData<{ pass: string }>(on && staff ? 'secrets/gate' : null, uid), pass = staff ? (gate && gate !== 'denied' ? gate.pass : '') : member?.pass ?? '';
   useEffect(() => { if (auto && stored) join(db, uid, stored.nick, stored.pass).catch(() => {}).finally(() => setTried(uid)); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [auto, uid]);
 
   const isStaff = !!staff, players = useList<Omit<Player, 'id'>>(on ? () => isStaff ? query(collection(db, 'players')) : query(collection(db, 'players'), where('status', 'in', ['active', 'left'])) : null, `players|${uid}|${on}|${isStaff}`) as Player[] | null;
@@ -139,10 +152,10 @@ export function useSession(): Session {
   }, [on, uid]);
 
   const phase: Phase = failed || ready === 'denied' ? 'error' : !user || ready === undefined || !known ? 'loading' : ready === null ? 'setup' : on ? 'in'
-    : (auto || ((staff || member) && team === undefined)) ? 'loading' : 'gate';
+      : (auto || byLink || ((staff || member) && team === undefined)) ? 'loading' : 'gate';
   return {
     phase, user, google: isGoogle, staff, isStaff, isAdmin: staff?.role === 'admin', member, team: on ? team : null, kids,
-    who: { uid, nick: mynick }, owners, players: players && [...players].sort(byNo), canEdit: id => isStaff || kids.includes(id),
+    who: { uid, nick: mynick }, owners, pass, players: players && [...players].sort(byNo), canEdit: id => isStaff || kids.includes(id),
     games: oldRules ? [] : shown && (isStaff ? shown : preview(shown, p)), oldRules, oldLive: v3 === 'denied',
     league: { old: link === 'denied', ready: link !== undefined && (link === 'denied' || conf !== undefined), url, conf: lconf, data, feed, gone: p.gone, failed: sync.failed && !!todo },
   };

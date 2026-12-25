@@ -1,11 +1,11 @@
-import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
+import { collection, getDocs, limit, orderBy, query, waitForPendingWrites } from 'firebase/firestore';
 import { useState } from 'react';
 import { db, google, leave, wipeNext } from './firebase';
 import type { Game, GameData, LogEntry, Staff, Team } from './model';
 import { LeagueSection } from './leagueui';
 import * as ops from './ops';
-import { base, CodeSheet, Do } from './players';
-import { change, forget, me, useDocData, useList, useS } from './session';
+import { base, CodeSheet, Do, linkText } from './players';
+import { change, codes, forget, passLink, me, NONAME, useDocData, useList, useS } from './session';
 import { CopyBox, Field, say, Sheet, useUi } from './ui';
 
 const inLine = /\bLine\//i.test(navigator.userAgent);
@@ -33,11 +33,16 @@ function TeamSheet({ t }: { t: Team }) {
 function PassSheet() {
   const ui = useUi();
   return <Sheet title="更換通行碼？" go="更換" red act={async () => { const p = await ops.setPass(db); ui.close(); ui.toast(`新的通行碼是 ${p}`); }}>
-    <p>所有沒有登入的手機都要重新輸入新的通行碼。孩子的家庭連結仍然有效，不用重發。</p></Sheet>;
+    <p>之前貼到群組的連結會全部失效，要重新貼一次新的。孩子的家庭連結仍然有效，不用重發。</p></Sheet>;
 }
 function LeaveSheet() {
-  return <Sheet title="清除這支手機的資料？" go="清除並離開" red act={async () => { forget(); wipeNext(); await leave(); history.replaceState(null, '', location.pathname); location.reload(); }}>
-    <p>適合借用別人的手機後使用。球隊資料不受影響；下次進來要重新輸入通行碼，孩子也要用短碼找回。</p></Sheet>;
+  const s = useS(), ui = useUi(), mine = codes.get(), kids = s.google ? [] : (s.players ?? []).filter(p => s.kids.includes(p.id) && mine[p.id]);
+  return <Sheet title="登出？" go="登出" red act={async () => {
+    // 登出會清掉這支手機的暫存，沒上傳的比賽記錄要先傳完
+    if (!await Promise.race([waitForPendingWrites(db).then(() => true), new Promise<boolean>(r => setTimeout(() => r(false), 4000))])) return ui.toast('還有資料沒上傳，請連上網路再登出');
+    forget(); wipeNext(); await leave(); history.replaceState(null, '', location.pathname); location.reload();
+  }}><p>{s.google ? '這支手機會清除球隊資料並登出 Google 帳號。下次用同一個帳號登入，權限和孩子都還在。' : '這支手機會清除球隊資料，下次要重新輸入通行碼。球隊的資料不受影響。'}</p>
+    {kids.length > 0 && <><p className="note"><b>登出後，這支手機就不能再修改{kids.map(p => p.name).join('、')}的資料。</b>之後想找回，請先複製家庭連結存起來。</p><CopyBox label="家庭連結" text={kids.map(p => linkText(p.name, mine[p.id], s.pass)).join('\n\n')} /></>}</Sheet>;
 }
 function StaffSheet({ id, m }: { id: string; m: Staff }) {
   const ui = useUi(), set = async (x: Partial<Staff>) => { await ops.setStaff(db, id, x); ui.close(); ui.toast('已儲存'); };
@@ -48,7 +53,7 @@ function StaffSheet({ id, m }: { id: string; m: Staff }) {
 }
 
 function StaffArea() {
-  const s = useS(), ui = useUi(), gate = useDocData<{ pass: string }>('secrets/gate', s.who.uid), pass = gate && gate !== 'denied' ? gate.pass : '';
+  const s = useS(), ui = useUi(), pass = s.pass;
   const staff = useList<Staff>(() => query(collection(db, 'staff')), 'staff'), asks = useList<{ name: string }>(s.isAdmin ? () => query(collection(db, 'requests')) : null, `req|${s.isAdmin}`);
   const [n, setN] = useState(20), logs = useList<Omit<LogEntry, 'id'>>(() => query(collection(db, 'log'), orderBy('at', 'desc'), limit(n)), `log|${n}`) as LogEntry[] | null;
   // 連續排守位或棒次會產生很多筆，合併成一列；還原時回到這一串修改之前
@@ -73,7 +78,7 @@ function StaffArea() {
   };
   return <>
     {!!asks?.length && <section><h2>申請成為隊務</h2><ul>{asks.map(a => <li key={a.id} className="row sp"><b>{a.name}</b><span className="row"><Do className="go" label="核准" act={() => ops.approve(db, a.id, a.name)} /><Do label="拒絕" act={() => ops.reject(db, a.id)} /></span></li>)}</ul><p className="dim">稱呼是對方自己填的，請先私下確認是本人。</p></section>}
-    <section><h2>邀請家長</h2><p>把這段文字貼到 LINE 群組：</p>{pass ? <CopyBox label="球隊連結和通行碼" text={`${s.team!.name} 紀錄簿\n${base()}\n通行碼：${pass}`} /> : <p className="dim">讀取中…</p>}
+    <section><h2>邀請家長</h2><p>把這段文字貼到 LINE 群組，家長點連結就能直接進來，不用輸入通行碼。有連結的人都看得到球隊資料，請不要貼到公開的地方。</p>{pass ? <CopyBox label="球隊連結和通行碼" text={`${s.team!.name} 紀錄簿，點連結直接進入：\n${passLink(base(), pass)}\n\n連結打不開時：${base()}\n通行碼：${pass}`} /> : <p className="dim">讀取中…</p>}
       {s.isAdmin && <div className="row" style={{ marginTop: 10 }}><button onClick={() => ui.open(<PassSheet />)}>更換通行碼</button><button onClick={() => ui.open(<TeamSheet t={s.team!} />)}>球隊設定</button></div>}</section>
     <LeagueSection />
     <section><h2>隊務名單</h2><ul>{(staff ?? []).map(m => <li key={m.id} className="row sp"><span><b>{m.name}</b> <span className="tag">{m.role === 'admin' ? '管理員' : '隊務'}</span> {m.title && <span className="tag">{m.title}</span>} {m.status === 'off' && <span className="tag warn">已停用</span>}</span>{s.isAdmin && m.id !== s.who.uid && <button onClick={() => ui.open(<StaffSheet id={m.id} m={m} />)}>管理</button>}</li>)}</ul>
@@ -84,7 +89,7 @@ function StaffArea() {
 
 export function MorePage() {
   const s = useS(), ui = useUi(), ask = useDocData<{ name: string }>(s.google && !s.isStaff ? `requests/${s.who.uid}` : null);
-  return <div className="in"><section><h1>更多</h1><div className="note">你目前以「{s.who.nick}」的稱呼使用{s.isStaff && `，身分是${s.isAdmin ? '管理員' : '隊務'}`}。<div className="row" style={{ marginTop: 10 }}><button onClick={() => ui.open(<NickSheet />)}>修改稱呼</button><button onClick={() => ui.open(<CodeSheet />)}>輸入家庭短碼</button><button onClick={() => ui.open(<LeaveSheet />)}>清除這支手機的資料</button></div></div></section>
+  return <div className="in"><section><h1>更多</h1><div className="note">你目前以「{s.who.nick}」的稱呼使用{s.isStaff && `，身分是${s.isAdmin ? '管理員' : '隊務'}`}。<div className="row" style={{ marginTop: 10 }}><button onClick={() => ui.open(<NickSheet />)}>{s.who.nick === NONAME ? '填寫稱呼' : '修改稱呼'}</button><button onClick={() => ui.open(<CodeSheet />)}>輸入家庭短碼</button><button onClick={() => ui.open(<LeaveSheet />)}>登出</button></div></div></section>
     {s.isStaff ? <StaffArea /> : <section><h2>教練與隊務</h2><p>家長不需要登入。只有要管理球隊的人，才用 Google 帳號登入並申請。</p><div style={{ marginTop: 10 }}>
       {!s.google ? <GoogleButton /> : ask === undefined ? null : ask ? <p className="note">已送出申請，等管理員核准。</p> : <Do className="go" label="申請成為隊務" act={() => ops.askStaff(db, s.who.uid, s.who.nick)} />}</div></section>}</div>;
 }

@@ -26,7 +26,7 @@ function Gate() {
     e.preventDefault(); const p = cleanCode(pass), n = nick.trim();
     if (p.length !== 8) return setErr('通行碼是 8 碼，請看 LINE 群組'); if (!n) return setErr('請填稱呼，例如「小宇媽媽」'); setBusy(true); setErr('');
     try { await ops.join(db, s.who.uid || s.user!.uid, n, p); me.set({ nick: n, pass: p }); } catch (x) { setErr((x as { code?: string }).code === 'permission-denied' ? '通行碼不正確，可能已經更換' : say(x)); setBusy(false); }
-  }}><h1>少棒球隊紀錄簿</h1><p style={{ marginTop: 10 }}>{old ? '通行碼已經更換，請輸入新的通行碼。孩子的資料都還在。' : '輸入球隊通行碼就能進入，不用註冊帳號。'}</p>
+  }}><h1>少棒球隊紀錄簿</h1><p style={{ marginTop: 10 }}>{old ? '通行碼已經更換，請輸入新的通行碼。孩子的資料都還在。' : '家長請從 LINE 群組的球隊連結進來，不用註冊帳號，也不用輸入通行碼。找不到連結時，才需要在這裡輸入。'}</p>
     <label className="f">通行碼（8 碼）<input value={pass} onChange={e => setPass(e.target.value)} autoComplete="off" autoCapitalize="characters" maxLength={12} /></label>
     <label className="f">怎麼稱呼你<input value={nick} onChange={e => setNick(e.target.value)} placeholder="例如：小宇媽媽" maxLength={12} /></label>
     {err && <p className="err" role="alert">{err}</p>}<p style={{ marginTop: 18 }}><button disabled={busy}>{busy ? '確認中…' : '進入球隊'}</button></p></form>

@@ -7,10 +7,10 @@ import { result } from './league';
 import { LeagueNote } from './leagueui';
 import { Checks, PasteSheet } from './importlist';
 import * as ops from './ops';
-import { base } from './players';
+import { base, ClaimBar } from './players';
 import { BoxView, Claims, joinLate, StartSheet, useLive } from './livepage';
 import { halfName, sum } from './play';
-import { change, useS } from './session';
+import { change, passLink, useS } from './session';
 import { CopyBox, Field, Pick, say, Sheet, useUi } from './ui';
 
 const useChange = () => { const s = useS(), ui = useUi(); return (g: Game, x: Partial<GameData> | ((g: Game) => Partial<GameData>), what: string) => change(s.who, g, x, what, e => ui.toast(say(e))); };
@@ -180,7 +180,7 @@ export function GamesPage() {
   const { up, old } = split(s.games), next = up[0];
   const li = (g: Game) => <li key={g.id}><button className="item" onClick={() => { location.hash = `game-${g.id}`; }}><span className="num">{fmt(g.date).split('（')[0]}<br />（{fmt(g.date).split('（')[1]}</span><span><b>對 {g.opp}</b>{(result(g) || ours(g)) && <> <span className="num">{result(g) || ours(g)}</span></>}<br /><span className="dim">{g.time}，{g.venue}{g.roster.length > 0 && `，${g.roster.length} 人`}</span>{s.isStaff && s.league.gone.includes(g.id) && <><br /><span className="tag warn">聯盟賽程已沒有這場</span></>}</span><span><Badge g={g} /></span></button></li>;
   return <><OldRules />{next ? <Hero g={next} /> : <div className="hero"><div className="in"><div><h1>還沒有下一場比賽</h1><p style={{ marginTop: 8 }}>{s.isStaff ? '教練公告後，在這裡建立比賽。' : '等隊務建立後就會出現在這裡。'}</p></div></div></div>}
-    <div className="in"><section><div className="row sp"><h2>接下來的比賽</h2>{s.isStaff && !s.oldRules && <button className="go" onClick={() => ui.open(<GameSheet />)}>建立比賽</button>}</div><LeagueNote /><ul>{up.map(li)}{!up.length && <li className="dim">目前沒有</li>}</ul></section>
+    <div className="in"><ClaimBar /><section><div className="row sp"><h2>接下來的比賽</h2>{s.isStaff && !s.oldRules && <button className="go" onClick={() => ui.open(<GameSheet />)}>建立比賽</button>}</div><LeagueNote /><ul>{up.map(li)}{!up.length && <li className="dim">目前沒有</li>}</ul></section>
       {old.length > 0 && <section><h2>過去和取消的比賽</h2><ul>{old.map(li)}</ul></section>}</div></>;
 }
 function Hero({ g, full, sel, pick }: { g: Game; full?: boolean; sel?: string | null; pick?: (p: string) => void }) {
@@ -193,7 +193,7 @@ function Hero({ g, full, sel, pick }: { g: Game; full?: boolean; sel?: string | 
 }
 function GameButtons({ g }: { g: Game }) {
   const s = useS(), ui = useUi(), edit = useChange();
-  const share = (g.status === 'set' || g.status === 'live') && <button onClick={() => ui.open(<Sheet title="貼到 LINE 群"><CopyBox rows={5} label="訊息內容" text={shareText(g, base())} /><p className="dim" style={{ marginTop: 8 }}>第一次開啟的人要先輸入球隊通行碼。</p></Sheet>)}>複製給 LINE 群</button>;
+  const share = (g.status === 'set' || g.status === 'live') && <button onClick={() => ui.open(<Sheet title="貼到 LINE 群"><CopyBox rows={5} label="訊息內容" text={shareText(g, passLink(base(), s.pass, `game-${g.id}`))} /><p className="dim" style={{ marginTop: 8 }}>點連結就能直接進來，請只傳到球隊群組。</p></Sheet>)}>複製給 LINE 群</button>;
   const to = (status: Game['status'], what: string, x: Partial<GameData> = {}) => edit(g, { status, ...x }, what);
   const stop = <button className="ghost" onClick={() => ui.open(<CancelSheet g={g} />)}>取消比賽</button>;
   if (!s.isStaff) return share || null;

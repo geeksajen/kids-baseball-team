@@ -12,7 +12,7 @@ module.exports = async ({ url, ok, phone, shot, btn, nav, enter, wide, team }) =
   await btn(mom, '關閉').click(); await mom.locator('li').filter({ hasText: '我的小孩' }).first().waitFor(); await shot(mom, 'list'); await wide(mom, '球員');
 
   // 換手機：先通行碼，再自動用家庭連結找回
-  const dad = await phone(home); await enter(dad, pass, '小宇爸爸'); await dad.getByRole('heading', { name: '小宇' }).waitFor(); ok('家庭連結找回孩子，網址不留短碼', !dad.url().includes(code));
+  const dad = await phone(home); await dad.getByRole('heading', { name: '小宇' }).waitFor(); ok('家庭連結直接找回孩子，網址不留短碼和通行碼', !dad.url().includes(code) && !dad.url().includes(pass));
   await btn(dad, '修改資料').click(); await dad.getByLabel('背號', { exact: true }).fill('17'); await btn(dad, '儲存').click(); await dad.getByLabel('背號 17').waitFor();
   await mom.locator('li').filter({ hasText: '17' }).first().waitFor(); ok('另一支手機即時更新', true); await shot(dad, 'player'); await wide(dad, '個人頁');
 
@@ -49,6 +49,14 @@ module.exports = async ({ url, ok, phone, shot, btn, nav, enter, wide, team }) =
   ok('刪除後紀錄不留名字', !(await boss.textContent('.logs')).includes('小宇'));
 
   // 清除資料後回到進場畫面
-  await eve.goto(url); await enter(eve, pass2, '訪客'); await nav(eve, '更多'); await btn(eve, '清除這支手機的資料').click(); await btn(eve, '清除並離開').click();
-  await eve.getByText('不用註冊帳號').waitFor(); ok('清除後要重新輸入通行碼，也不留孩子資料', await eve.evaluate(() => !localStorage['kbt-me'] && !document.body.textContent.includes('小宇')));
+  await eve.goto(url); await enter(eve, pass2, '訪客'); await nav(eve, '更多'); await btn(eve, '登出').click(); await eve.locator('dialog').getByRole('button', { name: '登出' }).click();
+  await eve.getByText('不用註冊帳號').waitFor(); ok('登出後要重新輸入通行碼，也不留孩子資料', await eve.evaluate(() => !localStorage['kbt-me'] && !document.body.textContent.includes('小宇')));
+
+  // 隊務登出後，用同一個 Google 帳號回來；有沒上傳的資料時不能登出；家長登出前拿得到家庭連結
+  const out = async p => { await btn(p, '登出').click(); await p.locator('dialog').getByRole('button', { name: '登出' }).click(); };
+  await nav(coach, '更多'); await coach.context().setOffline(true); await btn(coach, '修改稱呼').click(); await coach.getByLabel('稱呼').fill('教練'); await btn(coach, '儲存').click(); await coach.waitForTimeout(300); await btn(coach, '取消').click().catch(() => {}); await out(coach); await coach.getByText('還有資料沒上傳').waitFor(); ok('沒上傳完不能登出', true);
+  await coach.context().setOffline(false); await coach.waitForTimeout(1500); await coach.locator('dialog').getByRole('button', { name: '登出' }).click(); await coach.getByText('不用註冊帳號').waitFor(); ok('隊務可以登出', true);
+  await coach.evaluate(() => window.testGoogle('coach')); await nav(coach, '更多'); await coach.getByRole('heading', { name: '修改紀錄' }).waitFor(); ok('用同一個帳號登入，權限還在', true);
+  const pa = await phone(); await enter(pa, pass2, '爸爸'); await nav(pa, '球員'); await btn(pa, '登錄我的小孩').click(); await pa.getByLabel('名字', { exact: true }).fill('小恩'); await pa.getByText('我是家長或監護人').click(); await btn(pa, '登錄').click(); const kc = (await pa.getByLabel('連結和短碼').inputValue()).match(/短碼：(\w{8})/)[1]; await btn(pa, '關閉').click();
+  await nav(pa, '更多'); await btn(pa, '登出').click(); ok('家長登出前提醒存連結', (await pa.getByLabel('家庭連結').inputValue()).includes(kc)); await shot(pa, 'out', false);
 };
