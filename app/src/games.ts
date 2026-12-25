@@ -181,3 +181,16 @@ export const readNumbers = (txt: string, players: Player[]) => {
   }
   return { ok: [...out].map(([id, no]) => ({ id, no })), bad, seq: skipped && !out.size };
 };
+
+/** 比賽列表上的提示：還缺什麼。null 代表照原本的狀態顯示。3 天內才用醒目的顏色，太早提醒只會變成雜訊。
+   守位是當天集合後才排，所以那之前不提 */
+export const todo = (g: Game, staff: boolean, now = new Date()): { t: string; c: '' | 'ok' | 'warn' } | null => {
+  if ((g.status !== 'draft' && g.status !== 'set') || (g.moved && g.status === 'draft')) return null;
+  const { at, days } = stage(g, now), n = g.roster.length, lack = g.need - n, c = days <= 3 ? 'warn' : '';
+  if (days < 0 || at === 'past') return staff ? { t: '沒有記錄', c: '' } : null;
+  if (!staff) return n > 0 && lack > 0 && days <= 3 ? { t: `還差 ${lack} 人`, c } : null;
+  if (!n) return { t: '還沒選人', c };
+  if (lack > 0) return { t: `還差 ${lack} 人`, c };
+  if (at === 'gather' && !lined(g)) return { t: '守位沒排完', c };
+  return g.status === 'draft' ? { t: '可以確定了', c: 'ok' } : null;
+};

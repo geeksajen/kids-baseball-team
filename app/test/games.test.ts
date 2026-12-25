@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { addTo, front, lined, played, readNumbers, stage, another, assign, entry, guest, holes, lastLineup, move, readChain, readNotice, split, weekend } from '../src/games';
+import { addTo, front, lined, played, readNumbers, stage, todo, another, assign, entry, guest, holes, lastLineup, move, readChain, readNotice, split, weekend } from '../src/games';
 import { emptyPlayer, POS, type Entry, type Game, type Player } from '../src/model';
 
 const P = (id: string, name: string, no: string, x: Partial<Player> = {}) => ({ ...emptyPlayer, id, name, no, ...x }) as Player;
@@ -110,4 +110,13 @@ describe('貼上背號', () => {
   ])('%j', (t, want) => expect(R(t)).toBe(want));
   test('只有順序編號時不當成背號', () => { expect(readNumbers('1.王小宇 2.李阿哲 3.張大樹', ps)).toMatchObject({ ok: [], seq: true }); expect(R('#1 王小宇\n#2 李阿哲')).toBe('a1 b2'); });
   test('對不上的列出來，不亂猜', () => { const r = readNumbers('5 陳小杰\n8 林安安\n王小宇 7\n王小宇 9\n李阿哲', ps); expect(r.ok).toEqual([{ id: 'a', no: '7' }]); expect(r.bad).toEqual(['5 陳小杰：有 2 位可能是這個人', '8 林安安：找不到這位球員', '王小宇 9：前面已經寫了 7 號', '李阿哲：沒有背號']); });
+});
+
+describe('比賽列表的提示', () => {
+  const ro = (n: number, k = 0) => Array.from({ length: n }, (_, i) => ({ ...guest(`人${i}`), pos: i < k ? POS[i] : '' })), g = (x: object = {}) => ({ id: 'a', status: 'draft', moved: false, date: '2027-01-09', time: '10:30', meet: '09:45', mins: 90, need: 9, roster: [], ...x }) as unknown as Game;
+  const T = (d: number, h = 8) => new Date(2027, 0, d, h), see = (x: object, d: number, h = 8, staff = true) => { const r = todo(g(x), staff, T(d, h)); return r && `${r.t}|${r.c}`; };
+  test('缺人：3 天內才醒目', () => expect([see({}, 1), see({}, 6), see({ roster: ro(7) }, 1), see({ roster: ro(7), status: 'set' }, 8)]).toEqual(['還沒選人|', '還沒選人|warn', '還差 2 人|', '還差 2 人|warn']));
+  test('守位到集合後才提醒', () => expect([see({ roster: ro(9) }, 9, 8), see({ roster: ro(9) }, 9, 10), see({ roster: ro(9), status: 'set' }, 9, 8), see({ roster: ro(9), status: 'set' }, 9, 10), see({ roster: ro(9, 9), status: 'set' }, 9, 10)]).toEqual(['可以確定了|ok', '守位沒排完|warn', null, '守位沒排完|warn', null]));
+  test('過了時間沒有記錄；延期、取消、比賽中照原本顯示', () => { expect([see({ roster: ro(9) }, 9, 14), see({}, 12)]).toEqual(['沒有記錄|', '沒有記錄|']); expect([see({ moved: true }, 8), see({ status: 'cancel' }, 8), see({ status: 'live' }, 9), see({ status: 'done' }, 9)]).toEqual([null, null, null, null]); });
+  test('家長和沒登入的人只在 3 天內看到還差幾人', () => expect([see({}, 8, 8, false), see({ roster: ro(7) }, 8, 8, false), see({ roster: ro(7) }, 1, 8, false), see({ roster: ro(9) }, 8, 8, false), see({}, 12, 8, false)]).toEqual([null, '還差 2 人|warn', null, null, null]));
 });
