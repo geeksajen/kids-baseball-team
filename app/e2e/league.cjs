@@ -8,7 +8,7 @@ module.exports = async ({ ok, phone, shot, btn, nav, more, step, wide, team }) =
   await btn(boss, '帶入聯盟賽程').click(); await boss.getByText('你們是哪一隊').waitFor(); await shot(boss, 'l-set', false);
   ok('自動猜出隊伍', await boss.getByRole('radio', { name: '範例少棒' }).isChecked()); await btn(boss, '開始同步').click();
   const item = (p, t) => p.locator('.item').filter({ hasText: t });
-  await item(boss, '10：3 勝').waitFor(); await item(boss, '11:00').waitFor(); ok('自動帶入三場', await boss.locator('.item').count() === 3, await boss.locator('.item').allTextContents()); await wide(boss, '聯盟'); await shot(boss, 'l-games');
+  await item(boss, '10：3 勝').waitFor(); await item(boss, '11:00').waitFor(); ok('自動帶入三場', await boss.locator('.item').count() === 3, await boss.locator('.item').allTextContents()); await wide(boss, '聯盟'); await shot(boss, 'l-games'); await item(boss, '10：3 勝').click(); await btn(boss, '分享結果').click(); await boss.locator('.pic img').waitFor(); ok('沒有記錄、只有聯盟比分也能分享結果', true); if (process.env.SHOTS) require('node:fs').writeFileSync(`${process.env.SHOTS}/c-game-lg.png`, Buffer.from(await boss.evaluate(async () => [...new Uint8Array(await (await fetch(document.querySelector('.pic img').src)).arrayBuffer())]))); await btn(boss, '取消').click(); await nav(boss, '比賽'); await item(boss, '10：3 勝').waitFor();
   await item(boss, '飛鷹隊').click(); await boss.getByText('07:15 集合').waitFor(); ok('集合時間', true);
   await btn(boss, '加入學長').click(); await btn(boss, '加入名單').click(); await boss.locator('.who input:checked').waitFor({ state: 'attached' }); await more(boss, '修改紀錄'); await boss.locator('.logs li').filter({ hasText: '加入支援學長' }).waitFor(); await boss.waitForTimeout(500);
 

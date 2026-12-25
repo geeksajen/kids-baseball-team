@@ -5,6 +5,7 @@ import { StartSheet, useLive, type LiveView } from './livepage';
 import type { Entry, Game } from './model';
 import * as P from './play';
 import { go, useS } from './session';
+import { ResultButton } from './sharecard';
 import { useUi } from './ui';
 
 /* 球隊首頁最上面的區塊。依離比賽多久，決定大家這時候最需要看到什麼 */
@@ -56,7 +57,7 @@ export function NextView({ g, L, now }: { g: Game; L: LiveView | null; now: Date
     body = L ? <><Score us={P.sum(L.p.us)} them={P.sum(L.p.them)} text={P.halfName(L.p)} /><Now g={g} L={L} /></> : <p>讀取比分中…</p>;
     act = <>{s.inTeam && <button onClick={() => go(`live-${g.id}`)}>進入比賽記錄</button>}{open('看完整記錄', !s.inTeam)}</>;
   } else if (at === 'over') {
-    body = <>{sc ? <Score us={sc[0]} them={sc[1]} text={sc[0] > sc[1] ? '贏了' : sc[0] < sc[1] ? '輸了' : '平手'} /> : <p>還沒有比分。</p>}<Stars g={g} /></>; act = open('看比賽記錄');
+    body = <>{sc ? <Score us={sc[0]} them={sc[1]} text={sc[0] > sc[1] ? '贏了' : sc[0] < sc[1] ? '輸了' : '平手'} /> : <p>還沒有比分。</p>}<Stars g={g} /></>; act = <><ResultButton g={g} />{open('看比賽記錄', false)}</>;
   } else if (at === 'past') {
     body = <>{when}<p>預定的比賽時間已經過了，沒有留下記錄。</p></>; act = s.isStaff ? open('整理這場比賽') : see;
   } else if (at === 'gather') {

@@ -1,6 +1,6 @@
 import { fmt } from './games';
 import { mask, type Game, type Player } from './model';
-import { ip } from './play';
+import { ip, sum } from './play';
 import * as T from './stats';
 
 /* 分享圖。上半部決定要寫什麼，下半部畫成圖。圖只在使用者的手機上產生，不會上傳。
@@ -9,6 +9,7 @@ type Chip = { t: string; on: boolean };
 export type Card =
   | { k: 'player'; team: string; span: string; name: string; no: string; info: string[]; figs: [string, string][]; line: string; tip: string; chips: Chip[] }
   | { k: 'mile'; team: string; when: string; name: string; no: string; big: [string, string]; line: string }
+  | { k: 'game'; team: string; when: string; opp: string; us: number; them: number; word: string; inn: { us: (number | null)[]; them: (number | null)[] } | null; venue: string; tops: { name: string; line: string }[]; rest: string }
   | { k: 'team'; team: string; span: string; win: number; lose: number; tie: number; line: string; games: { d: string; opp: string; us: number; them: number }[]; tops: [string, string, string][] };
 
 const md = (g: Game) => fmt(g.date).split('（')[0], show = (name: string, hide: boolean) => hide ? mask(name) : name;
@@ -26,11 +27,23 @@ export const playerCard = (x: { p: Player; team: string; span: T.Span; list: Gam
     line: x.pitch ? `投球 ${t.pg} 場，共 ${t.pn} 球` : [rates && `${t.g} 場 ${t.pa} 打席`, more].filter(Boolean).join('，'),
     tip: good ? `最近一場，對 ${last!.opp}` : done.length ? '最近達成' : '', chips: good ? res.map(r => ({ t: T.SHORT[r], on: T.ONB.includes(r) })) : done.map(m => ({ t: m.t, on: true })) };
 };
+const ZERO_T = T.total([], () => false);
+/** 一場比賽裡做到的事，最多三項。沒有安打時不寫打數 */
+const good = (t: T.Total) => [t.h > 0 && `${t.ab} 打數 ${t.h} 安打`, t.bb > 0 && `${t.bb} 次保送`, t.rbi > 0 && `${t.rbi} 分打點`, t.sb > 0 && `${t.sb} 次盜壘`, t.pk > 0 && `投出 ${t.pk} 次三振`].filter(Boolean).slice(0, 3).join('，');
 /** 里程碑的字分成兩行：第一支／全壘打、累計安打／10 支 */
 export const halves = (t: string): [string, string] => { const m = t.match(/^(累計\D+?) (.+)$/) ?? t.match(/^(.*第一.)(.+)$/); return m ? [m[1], `${m[2]}！`] : [t, '']; };
 export const mileCard = (x: { p: Player; team: string; m: T.Miles['out'][number]; hide: boolean }): Card => {
-  const t = T.total([x.m.g], T.isP(x.p.id)), line = [t.h > 0 && `${t.ab} 打數 ${t.h} 安打`, t.bb > 0 && `${t.bb} 次保送`, t.rbi > 0 && `${t.rbi} 分打點`, t.sb > 0 && `${t.sb} 次盜壘`, t.pk > 0 && `投出 ${t.pk} 次三振`].filter(Boolean).slice(0, 3).join('，');
-  return { k: 'mile', team: x.team, when: `${md(x.m.g)} 對 ${x.m.g.opp}`, name: show(x.p.name, x.hide), no: x.p.no, big: halves(x.m.t), line };
+  const line = good(T.total([x.m.g], T.isP(x.p.id)));
+  return { k: 'mile', team: x.team, when: `${x.m.g.date.slice(0, 4)}/${md(x.m.g)} 對 ${x.m.g.opp}`, name: show(x.p.name, x.hide), no: x.p.no, big: halves(x.m.t), line };
+};
+/** 比分以聯盟公布的為準，沒有才用我們記錄的；兩邊都沒有就不能做圖 */
+export const scoreOf = (g: Game) => g.status !== 'done' ? null : g.lg && g.lg.us !== null && g.lg.them !== null ? { us: g.lg.us, them: g.lg.them } : g.live?.sum ? { us: sum(g.live.sum.us), them: sum(g.live.sum.them) } : null;
+/** 亮點依貢獻排序，只寫做到的事。其他上場的人也列出名字。隱藏或已刪除的球員不放 */
+export const gameCard = (x: { g: Game; team: string; players: Player[]; hide: boolean }): Card => {
+  const { g } = x, s = scoreOf(g)!, rec = g.live?.sum, ok = new Set(x.players.filter(p => p.status !== 'hidden').map(p => p.id)), same = !!rec && sum(rec.us) === s.us && sum(rec.them) === s.them, n = Math.max(rec?.us.length ?? 0, rec?.them.length ?? 0);
+  const all = g.roster.filter(r => (r.pid ? ok.has(r.pid) : r.name !== '已刪除球員') && (!rec || Object.hasOwn(rec.by, r.id))).map(r => { const t = { ...ZERO_T, ...rec?.by[r.id] }; return { name: show(r.name, x.hide), line: good(t), v: t.tb * 2 + t.bb + t.hp + t.rbi * 2 + t.r + t.sb + t.pk * 1.5 + t.po * .5 }; });
+  const tops = all.filter(r => r.line).sort((a, b) => b.v - a.v).slice(0, 3), row = (a: number[]) => Array.from({ length: n }, (_, i) => a[i] ?? null);
+  return { k: 'game', team: x.team, when: `${g.date.slice(0, 4)}/${fmt(g.date)}`, opp: g.opp, ...s, word: s.us > s.them ? '贏球！' : s.us === s.them ? '平手' : '比賽結果', inn: same && n ? { us: row(rec!.us), them: row(rec!.them) } : null, venue: g.venue, tops, rest: all.filter(r => !tops.includes(r)).map(r => r.name).join('、') };
 };
 export const teamCard = (x: { team: string; span: T.Span; list: Game[]; players: Player[]; hide: boolean }): Card => {
   const R = T.scores(x.list), rows = x.players.filter(p => p.status !== 'hidden').map(p => ({ p, t: T.total(x.list, T.isP(p.id)) })), add = (f: (r: typeof R[number]) => number) => R.reduce((a, r) => a + f(r), 0);
@@ -49,7 +62,7 @@ const face = (s: Style, size = s.size) => s.w === 'num' ? `400 ${size}px Graduat
 export async function draw(c: Card, today = new Date()): Promise<Blob> {
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d')!;
   // 字型依用到的字分段下載，要先載入才畫得出來。沒有網路時最多等 4 秒，改用手機內建的字
-  const words = JSON.stringify(c) + `${APP}勝敗和隊上最多對：#！0123456789/`;
+  const words = JSON.stringify(c) + `${APP}勝敗和隊上最多對：#！這場的亮點一起出賽合計0123456789/`;
   await Promise.race([Promise.all([...([500, 700, 900] as const).map(w => face({ size: 40, w })), face({ size: 40, w: 'num' })].map(f => document.fonts.load(f, words))).catch(() => null), new Promise(r => setTimeout(r, 4000))]);
   /** 寫一行字，太長先縮小，還放不下就用…結尾。回傳寬度 */
   const text = (t: string, px: number, py: number, s: Style) => {
@@ -60,7 +73,7 @@ export async function draw(c: Card, today = new Date()): Promise<Blob> {
   const box = (color: string, y: number, h: number, px = 0, w = W) => { x.fillStyle = color; x.fillRect(px, y, w, h); };
   const pill = (px: number, y: number, w: number, fill: string, line: string) => { x.beginPath(); if (x.roundRect) x.roundRect(px, y, w, 72, 12); else x.rect(px, y, w, 72); x.fillStyle = fill; x.fill(); x.strokeStyle = line; x.lineWidth = 3; x.stroke(); };
   const top = (a: string, b: string, color = '#fff') => { const w = text(b, W - P, 96, { size: 34, w: 500, color, align: 'right', max: 460 }); text(a, P, 96, { size: 34, color, max: W - P * 2 - w - 30 }); };
-  const date = `${today.getFullYear()}/${today.getMonth() + 1}/${today.getDate()}`, foot = (color: string) => { text(APP, P, 1296, { size: 28, w: 500, color }); text(date, W - P, 1296, { size: 28, w: 500, color, align: 'right' }); };
+  /* 數據會變，所以寫上做圖的日期；單場的圖上方已經有比賽日期 */ const date = `${today.getFullYear()}/${today.getMonth() + 1}/${today.getDate()}`, foot = (color: string) => { text(APP, P, 1296, { size: 28, w: 500, color }); if (c.k === 'player' || c.k === 'team') text(date, W - P, 1296, { size: 28, w: 500, color, align: 'right' }); };
 
   if (c.k === 'player') {
     box(GREEN, 0, H); top(c.team, c.span);
@@ -82,6 +95,30 @@ export async function draw(c: Card, today = new Date()): Promise<Blob> {
     x.strokeStyle = '#fff'; x.lineWidth = 8; x.lineCap = 'round'; x.setLineDash([4, 26]); x.stroke(new Path2D('M300 300Q540 0 830 62')); x.setLineDash([]);
     x.translate(905, 70); x.beginPath(); x.arc(0, 0, 52, 0, 7); x.fillStyle = '#fff'; x.fill(); x.strokeStyle = INK; x.lineWidth = 5; x.stroke(); x.strokeStyle = CLAY; x.lineWidth = 6; x.stroke(new Path2D('M-32 -40Q-6 0 -32 40M32 -40Q6 0 32 40')); x.restore();
     if (c.line) text(c.line, P, 1232, { size: 40 }); foot('#fff');
+  } else if (c.k === 'game') {
+    box(GREEN, 0, H); top(c.team, c.when); const won = c.us > c.them, C = W / 2, full = c.tops.length > 0;
+    let y = full ? 0 : 150; // 沒有球員記錄時，比分往下放，下面畫球場
+    text(c.word, C, y + 206, { size: 72, w: 900, align: 'center', color: won ? GOLD : '#fff' });
+    text(String(c.us), C - 60, y + 442, { size: 250, w: 'num', align: 'right', max: 400 }); text(String(c.them), C + 60, y + 442, { size: 250, w: 'num', max: 400 }); box('#fff', y + 318, 24, C - 12, 24); box('#fff', y + 402, 24, C - 12, 24);
+    text(c.team, C - 60, y + 512, { size: 40, align: 'right', max: 410 }); text(c.opp, C + 60, y + 512, { size: 40, max: 410 }); y += 552;
+    if (c.inn) {
+      const n = c.inn.us.length, x0 = P + 270, x1 = W - P - 90, step = (x1 - x0) / n, line = (name: string, v: (number | null)[], tot: number, at: number) => { box('#ffffff44', at - 46, 2, P, W - P * 2); text(name, P, at, { size: 32, max: 250 }); v.forEach((r, i) => { if (r !== null) text(String(r), x0 + step * (i + .5), at, { size: 36, w: 'num', align: 'center', max: step - 6 }); }); text(String(tot), W - P - 34, at, { size: 40, w: 'num', align: 'center', color: GOLD }); };
+      c.inn.us.forEach((_, i) => text(String(i + 1), x0 + step * (i + .5), y + 24, { size: 26, w: 'num', align: 'center', color: '#dbe9dd' })); text('合計', W - P - 34, y + 24, { size: 26, w: 500, align: 'center', color: '#dbe9dd' });
+      line(c.team, c.inn.us, c.us, y + 86); line(c.opp, c.inn.them, c.them, y + 152); y += 190;
+    }
+    if (full) {
+      box('#fff', y, H - y); text('這場的亮點', P, y + 74, { size: 42, w: 900, color: INK });
+      c.tops.forEach((r, i) => { const at = y + 100 + i * 88; box(LINE, at, 2, P, W - P * 2); const w = text(r.name, P, at + 58, { size: 42, w: 900, color: INK, max: 330 }); text(r.line, W - P, at + 57, { size: 36, w: 500, color: INK, align: 'right', max: W - P * 2 - w - 30 }); }); y += 100 + c.tops.length * 88;
+    }
+    // 其他上場的人，依寬度換行，最多到頁尾
+    const names = c.rest ? c.rest.split('、') : [], color = full ? DIM : '#fff', rows: string[] = []; x.font = face({ size: 30, w: 500 });
+    for (const t of names) { const a = rows.at(-1); if (a !== undefined && x.measureText(`${a}、${t}`).width <= W - P * 2) rows[rows.length - 1] = `${a}、${t}`; else rows.push(t); }
+    if (full && rows.length) { box(LINE, y, 2, P, W - P * 2); text('一起出賽', P, y + 46, { size: 30, color: INK }); const room = Math.max(1, Math.floor((1262 - y - 46) / 42)), more = rows.length > room; rows.slice(0, room).forEach((t, i) => text(more && i === room - 1 ? `${t}…` : t, P, y + 90 + i * 42, { size: 30, w: 500, color })); }
+    if (!full) {
+      text(c.venue, C, y + 60, { size: 36, w: 500, align: 'center' });
+      x.save(); x.translate(0, 830); x.fillStyle = '#3c8f55'; x.fill(new Path2D('M0 250Q540 60 1080 250V520H0Z')); x.fillStyle = CLAY; x.fill(new Path2D('M0 250Q540 60 1080 250V286Q540 96 0 286Z')); x.restore();
+    }
+    foot(full ? DIM : '#fff');
   } else {
     box(GREEN, 0, H); top(c.team, c.span);
     const rec = ([[c.win, '勝'], [c.lose, '敗'], [c.tie, '和']] as [number, string][]).filter(([n, t]) => n || t !== '和'); let z = 1; const wide = (n: number) => { x.font = face({ size: 230 * z, w: 'num' }); return x.measureText(String(n)).width; }, all = () => rec.reduce((a, [n]) => a + wide(n) + 118 * z, 0); while (all() > W - P * 2) z -= .05;

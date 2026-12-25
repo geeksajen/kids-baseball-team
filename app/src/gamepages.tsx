@@ -11,6 +11,8 @@ import * as ops from './ops';
 import { BoxView, Claims, joinLate, StartSheet, useLive } from './livepage';
 import { halfName, sum } from './play';
 import { change, go, to as url, useS, share } from './session';
+import { scoreOf } from './cards';
+import { ResultButton } from './sharecard';
 import { CopyBox, Field, Pick, say, Sheet, useUi } from './ui';
 
 const useChange = () => { const s = useS(), ui = useUi(); return (g: Game, x: Partial<GameData> | ((g: Game) => Partial<GameData>), what: string) => change(s.who, g, x, what, e => ui.toast(say(e))); };
@@ -199,7 +201,7 @@ export function GamesPage() {
   const s = useS(), ui = useUi();
   if (!s.games || !s.players) return <p className="loading">讀取中…</p>;
   const { up, old } = split(s.games), next = front(s.games);
-  const li = (g: Game) => { const tip = todo(g, s.isStaff); return <li key={g.id} className={s.isStaff && ops.canDrop(g) ? 'own' : ''}><button className="item" onClick={() => { go(`game-${g.id}`); }}><span className="num">{fmt(g.date).split('（')[0]}<br />（{fmt(g.date).split('（')[1]}</span><span><b>對 {g.opp}</b>{(result(g) || ours(g)) && <> <span className="num">{result(g) || ours(g)}</span></>}<br /><span className="dim">{g.time}，{g.venue}{g.roster.length > 0 && `，${g.roster.length} 人`}</span>{s.isStaff && s.league.gone.includes(g.id) && <><br /><span className="tag warn">聯盟賽程已沒有這場</span></>}</span><span>{tip ? <span className={`tag ${tip.c}`}>{tip.t}</span> : <Badge g={g} />}</span></button>{s.isStaff && ops.canDrop(g) && <button className="bin" aria-label={`刪除 ${fmt(g.date)} 對 ${g.opp}`} onClick={() => ui.open(<DropSheet g={g} />)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}</li>; };
+  const li = (g: Game) => { const tip = todo(g, s.isStaff), end = scoreOf(g); return <li key={g.id} className={s.isStaff && ops.canDrop(g) ? 'own' : ''}><button className="item" onClick={() => { go(`game-${g.id}`); }}><span className="num">{fmt(g.date).split('（')[0]}<br />（{fmt(g.date).split('（')[1]}</span><span><b>對 {g.opp}</b><br /><span className="dim">{g.time}，{g.venue}{g.roster.length > 0 && `，${g.roster.length} 人`}</span>{s.isStaff && s.league.gone.includes(g.id) && <><br /><span className="tag warn">聯盟賽程已沒有這場</span></>}</span>{end ? <span className="res"><span className="num">{end.us}：{end.them}</span> <b className={end.us > end.them ? 'win' : ''}>{end.us > end.them ? '勝' : end.us < end.them ? '敗' : '和'}</b></span> : <span>{tip ? <span className={`tag ${tip.c}`}>{tip.t}</span> : <Badge g={g} />}</span>}</button>{s.isStaff && ops.canDrop(g) && <button className="bin" aria-label={`刪除 ${fmt(g.date)} 對 ${g.opp}`} onClick={() => ui.open(<DropSheet g={g} />)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}</li>; };
   return <>{next ? <NextGame g={next} /> : <div className="hero"><div className="in"><div><h1>還沒有下一場比賽</h1><p style={{ marginTop: 8 }}>{s.isStaff ? '教練公告後，在這裡建立比賽。' : '等隊務建立後就會出現在這裡。'}</p></div></div></div>}
     <div className="in"><section><div className="row sp"><h2>接下來的比賽</h2>{s.isStaff && <button className="go" onClick={() => ui.open(<GameSheet />)}>建立比賽</button>}</div><LeagueNote /><ul>{up.map(li)}{!up.length && <li className="dim">目前沒有</li>}</ul></section>
       {old.length > 0 && <section><h2>過去和取消的比賽</h2><ul>{old.map(li)}</ul></section>}</div></>;
@@ -210,7 +212,7 @@ function Hero({ g }: { g: Game }) {
   return <div className="hero"><div className={field ? 'in' : 'in solo'}><div><h1>對 {g.opp}</h1>{result(g) && <p className="num big">{result(g)}</p>}{s.isStaff && s.league.gone.includes(g.id) && <p>聯盟賽程上已經沒有這場，請確認後延期或取消。</p>}
     <dl><dt>時間</dt><dd>{fmt(g.date)} {g.time}{g.meet && `，${g.meet} 集合`}</dd><dt>地點</dt><dd>{g.venue}</dd><dt>類型</dt><dd>{g.type}，限時 {g.mins} 分鐘</dd><dt>主客</dt><dd>{g.side}</dd>{g.note && <><dt>備註</dt><dd>{g.note}</dd></>}</dl>
     {L ? <p><span className="num big">{sum(L.p.us)} : {sum(L.p.them)}</span>　{halfName(L.p)}</p> : g.live?.sum ? <p><span className="num big">{ours(g)}</span>　我們記錄的比分</p> : g.status === 'done' ? (g.roster.length > 0 && <p>{g.roster.length} 人出賽</p>) : <p><span className="num big">{g.roster.length}</span> / {g.need} 人　{short(g)}</p>}<div className="row" style={{ marginTop: 14 }}><Badge g={g} light /></div>
-    <div className="row" style={{ marginTop: 14 }}>{g.status === 'live' && s.inTeam && <button onClick={() => { go(`live-${g.id}`); }}>進入比賽記錄</button>}<GameButtons g={g} /></div></div>
+    <div className="row" style={{ marginTop: 14 }}>{g.status === 'live' && s.inTeam && <button onClick={() => { go(`live-${g.id}`); }}>進入比賽記錄</button>}<ResultButton g={g} /><GameButtons g={g} /></div></div>
     {field && <div><FieldMap g={m} /></div>}</div></div>;
 }
 /** 少用或不能按錯的動作收在這裡 */
