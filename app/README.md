@@ -24,4 +24,6 @@ npm install
 
 ## 更新網站
 
-GitHub Pages 目前使用 `claude/prototype` 分支的根目錄。先在這個分支 `npm run build`，再把 `dist/` 的 `index.html` 和 `assets/` 複製到那個分支的根目錄。
+GitHub Pages 目前使用 `claude/prototype` 分支的根目錄。先在這個分支 `npm run build`，再把 `dist/` 的全部內容複製到那個分支的根目錄。
+
+球隊短網址（例如 `…/yh/`）設定在 `src/sites.ts`，建置時會替每一隊產生一個資料夾。代號發出去之後不要改。

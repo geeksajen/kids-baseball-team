@@ -4,19 +4,25 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore } 
 import { auth, db, leave } from './firebase';
 import { plan, preview, readSchedule, type Plan } from './league';
 import { byNo, emptyPlayer, type Ask, type Game, type GameData, type League, type Parent, type Player, type PubPlayer, type Schedule, type Staff, type Team, type TeamDoc } from './model';
+import { linkTo, parse, siteOf } from './sites';
 import { editGame, finishPurge, OLD_TID, setNick, syncLeague, type Who } from './ops';
 
 const load = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? '') as T; } catch { return d; } };
 const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 無痕模式不能存，仍可使用 */ } };
 
 /* 網址：#球隊/頁面，例如 #abc/game-123。沒有球隊時是首頁。舊版只有一支球隊的連結會自動轉過去 */
+export const HOME = siteOf(location.pathname);
 const fixOld = () => {
+  if (HOME) return;
   const h = location.hash.slice(1), m = h.match(/^((?:game|live|player)-\w+)/); if (!h || h.includes('/')) return;
   history.replaceState(null, '', location.pathname + location.search + (m ? `#${OLD_TID}/${m[1]}` : ''));
 };
 fixOld();
-const route = () => { const [tid = '', page = ''] = location.hash.slice(1).split('/'); return { tid, page: page || 'games' }; };
-export const to = (page: string) => `#${route().tid}/${page}`;
+const route = () => parse(location.hash, HOME);
+export const to = (page: string) => { const { tid } = route(); return tid === HOME ? `#${page}` : `#${tid}/${page}`; };
+/** 首頁（所有球隊） */
+export const TOP = HOME ? '../' : '#';
+export const share = (page: string) => linkTo(location.href, HOME, route().tid, page);
 export const go = (page: string) => { location.hash = to(page); };
 export const useRoute = () => { const h = useSyncExternalStore(f => { const g = () => { fixOld(); f(); }; addEventListener('hashchange', g); return () => removeEventListener('hashchange', g); }, () => location.hash); void h; return route(); };
 

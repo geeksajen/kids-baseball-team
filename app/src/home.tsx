@@ -5,6 +5,7 @@ import { db } from './firebase';
 import * as ops from './ops';
 import { Do } from './players';
 import { useList, useS } from './session';
+import { SITES } from './sites';
 import { Field, say, Sheet, useUi } from './ui';
 
 /* 首頁：所有球隊。管理員在這裡新增球隊、管理其他管理員和備份 */
@@ -29,7 +30,7 @@ export function Home() {
   const s = useS(), ui = useUi(), list = s.teams.filter(t => !t.hide || s.isAdmin).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
   return <><div className="hero"><div className="in" style={{ display: 'block' }}><h1>少棒球隊紀錄簿</h1><p style={{ marginTop: 8 }}>選一支球隊，看賽程、名單和比賽記錄。</p></div></div>
     <div className="in"><section><div className="row sp"><h2>球隊</h2>{s.isAdmin && <button onClick={() => ui.open(<TeamAdd />)}>新增球隊</button>}</div>
-      <ul className="teams">{list.map(t => <li key={t.id}><a className="item" href={`#${t.id}/games`}><Shirt name={t.name} /><span className="who"><b>{t.name}</b>{t.hide && <span className="tag warn">已隱藏</span>}</span><svg className="next" viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2l8 8-8 8" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /></svg></a></li>)}{!list.length && <li className="dim">還沒有球隊</li>}</ul></section>
+      <ul className="teams">{list.map(t => <li key={t.id}><a className="item" href={SITES[t.id] ? `${SITES[t.id].code}/` : `#${t.id}/games`}><Shirt name={t.name} /><span className="tname"><b>{t.name}</b>{t.hide && <span className="tag warn">已隱藏</span>}</span><svg className="next" viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2l8 8-8 8" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /></svg></a></li>)}{!list.length && <li className="dim">還沒有球隊</li>}</ul></section>
       <section><h2>{s.uid ? '帳號' : '教練與家長'}</h2><Account role={s.isAdmin ? '管理員' : ''} /></section>{s.isAdmin && <AdminArea />}</div></>;
 }
 
