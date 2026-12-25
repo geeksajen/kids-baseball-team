@@ -208,9 +208,9 @@ export function GamesPage() {
 /** 單場比賽頁最上面，給不能排名單的人看 */
 function Hero({ g }: { g: Game }) {
   const s = useS(), L = useLive(g.status === 'live' ? g : null), m = L ? { ...g, roster: g.roster.map(r => ({ ...r, pos: L.p.pos[r.id] ?? '' })) } : g, field = m.roster.some(r => r.pos);
-  return <div className="hero"><div className={field ? 'in' : 'in solo'}><div><p className="dim"><a href={url('games')} style={{ color: '#fff' }}>回到所有比賽</a></p><h1 style={{ marginTop: 8 }}>對 {g.opp}</h1>{result(g) && <p className="num big">{result(g)}</p>}{s.isStaff && s.league.gone.includes(g.id) && <p>聯盟賽程上已經沒有這場，請確認後延期或取消。</p>}
+  return <div className="hero"><div className={field ? 'in' : 'in solo'}><div><h1>對 {g.opp}</h1>{result(g) && <p className="num big">{result(g)}</p>}{s.isStaff && s.league.gone.includes(g.id) && <p>聯盟賽程上已經沒有這場，請確認後延期或取消。</p>}
     <dl><dt>時間</dt><dd>{fmt(g.date)} {g.time}{g.meet && `，${g.meet} 集合`}</dd><dt>地點</dt><dd>{g.venue}</dd><dt>類型</dt><dd>{g.type}，限時 {g.mins} 分鐘</dd><dt>主客</dt><dd>{g.side}</dd>{g.note && <><dt>備註</dt><dd>{g.note}</dd></>}</dl>
-    {L ? <p><span className="num big">{sum(L.p.us)} : {sum(L.p.them)}</span>　{halfName(L.p)}</p> : g.live?.sum ? <p><span className="num big">{ours(g)}</span>　我們記錄的比分</p> : <p><span className="num big">{g.roster.length}</span> / {g.need} 人　{short(g)}</p>}<div className="row" style={{ marginTop: 14 }}><Badge g={g} light /></div>
+    {L ? <p><span className="num big">{sum(L.p.us)} : {sum(L.p.them)}</span>　{halfName(L.p)}</p> : g.live?.sum ? <p><span className="num big">{ours(g)}</span>　我們記錄的比分</p> : g.status === 'done' ? (g.roster.length > 0 && <p>{g.roster.length} 人出賽</p>) : <p><span className="num big">{g.roster.length}</span> / {g.need} 人　{short(g)}</p>}<div className="row" style={{ marginTop: 14 }}><Badge g={g} light /></div>
     <div className="row" style={{ marginTop: 14 }}>{g.status === 'live' && s.inTeam && <button onClick={() => { go(`live-${g.id}`); }}>進入比賽記錄</button>}<GameButtons g={g} /></div></div>
     {field && <div><FieldMap g={m} /></div>}</div></div>;
 }
@@ -274,8 +274,7 @@ function Planner({ g }: { g: Game }) {
   };
   const back = () => { const x = undo.at(-1)!; setUndo(undo.slice(0, -1)); setSel(x.sel); edit(g, { roster: x.roster }, '排守備位置'); };
   const sub = [`${g.roster.length} / ${g.need} 人`, `${POS.length - holes(g).length} / ${POS.length} 位`, STATUS[g.status]];
-  return <><div className="hero slim"><div className="in solo"><div><p className="dim"><a href={url('games')} style={{ color: '#fff' }}>回到所有比賽</a></p>
-    <div className="row sp" style={{ flexWrap: 'nowrap', marginTop: 8 }}><h1>對 {g.opp}</h1><Menu g={g} /></div>
+  return <><div className="hero slim"><div className="in solo"><div><div className="row sp" style={{ flexWrap: 'nowrap' }}><h1>對 {g.opp}</h1><Menu g={g} /></div>
     <p style={{ marginTop: 8 }}><b>{fmt(g.date)} {g.time}</b>{g.meet && `，${g.meet} 集合`}</p><p>{g.venue}，{g.type}，限時 {g.mins} 分鐘{g.side !== SIDES[0] && `，${g.side}`}</p>{g.note && <p>{g.note}</p>}{g.moved && g.status === 'draft' && <p style={{ marginTop: 8 }}><Badge g={g} light /></p>}{s.league.gone.includes(g.id) && <p>聯盟賽程上已經沒有這場，請確認後延期或取消。</p>}</div></div></div>
     <div className="steps" role="group" aria-label="排名單的步驟"><div className="in">{STEPS.map((t, i) => <button key={t} aria-current={i === step ? 'step' : undefined} onClick={() => turn(i)}><b>{i + 1} {t}</b><span className="num">{sub[i]}</span></button>)}</div></div>
     {step === 1 ? <div className="in plan"><div className="hero turf"><FieldMap g={g} sel={sel} pick={p => p === sel ? end() : setSel(p)} /><p>{open ? '點空白的地方就能關閉選單' : '點球場上的位置，選誰來守'}</p></div><section><h2>棒次</h2><p className="dim">按住右邊的三條線，上下拖拉調整。</p><Lineup g={g} ed /></section></div>
