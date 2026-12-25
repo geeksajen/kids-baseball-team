@@ -26,7 +26,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   // 視窗開著時，提示要放在視窗裡面才看得到
   const toast = <div id="toast" className={msg ? 'on' : ''} role="status" aria-live="polite">{msg?.t}{msg?.undo && <button type="button" onClick={() => { msg.undo!(); setMsg(null); }}>復原</button>}</div>;
   return <UiCtx.Provider value={ui}>{children}
-    <dialog ref={dlg} onClose={() => setSheet(null)} onClick={e => { if (e.target === dlg.current) setSheet(null); }}>{sheet && <Own key={sheet.k} close={() => setSheet(x => x?.k === sheet.k ? null : x)}>{sheet.n}</Own>}{sheet && toast}</dialog>
+    <dialog ref={dlg} onClose={() => { if (!dlg.current?.open) setSheet(null); /* 通知會晚到，這時可能已經開了下一個視窗 */ }} onClick={e => { if (e.target === dlg.current) setSheet(null); }}>{sheet && <Own key={sheet.k} close={() => setSheet(x => x?.k === sheet.k ? null : x)}>{sheet.n}</Own>}{sheet && toast}</dialog>
     {!sheet && toast}</UiCtx.Provider>;
 }
 

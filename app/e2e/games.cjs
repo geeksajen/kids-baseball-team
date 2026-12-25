@@ -11,8 +11,8 @@ module.exports = async ({ url, ok, phone, shot, btn, nav, more, step, menu, wide
   }
 
   await nav(boss, '比賽'); await btn(boss, '建立比賽').first().click();
-  await btn(boss, '建立比賽').last().click(); ok('沒選日期會提醒', (await boss.getByRole('status').textContent()).includes('日期'));
-  await boss.getByLabel('貼上教練公告').fill('12/31 2:00 vs 藍鯨隊 在社區棒球場'); await btn(boss, '帶入欄位').click();
+  await btn(boss, '建立比賽').last().click(); ok('沒選對手會提醒', (await boss.getByRole('status').textContent()).includes('對手'));
+  await boss.getByText('有教練公告？').click(); await boss.getByLabel('貼上教練公告').fill('12/31 2:00 vs 藍鯨隊 在社區棒球場'); await btn(boss, '帶入欄位').click();
   ok('公告自動帶入', await boss.getByLabel('對手').inputValue() === '藍鯨隊' && (await boss.locator('.note.sum').textContent()).includes('下午 2:00 開打'), await boss.locator('.note.sum').textContent());
   await boss.locator('.six label').filter({ hasText: /^9$/ }).click(); await boss.locator('.four label').filter({ hasText: '30' }).click(); await boss.locator('.note.sum').scrollIntoViewIfNeeded(); await shot(boss, 'g-form', false);
   ok('時間按鈕與集合時間', (await boss.locator('.note.sum').textContent()).includes('上午 9:30 開打，約 上午 11:00 結束。上午 8:45 集合'), await boss.locator('.note.sum').textContent());
@@ -52,7 +52,7 @@ module.exports = async ({ url, ok, phone, shot, btn, nav, more, step, menu, wide
   await menu(boss, '延期'); await btn(boss, '確定延期').click(); await dad.getByText('已延期，待確認').waitFor(); await boss.getByRole('button', { name: '更多操作' }).click(); await shot(boss, 'g-menu', false); await boss.locator('dialog').getByRole('button', { name: '取消比賽' }).click(); await boss.getByRole('heading', { name: '取消對' }).waitFor(); await boss.locator('dialog').getByRole('button', { name: '取消比賽' }).click(); await btn(boss, '恢復這場比賽').click(); await btn(boss, '確定名單').waitFor(); ok('延期、取消、恢復', true);
 
   // 移除後從修改紀錄還原；連續排守位合併成一列
-  await step(boss, 1); const was = await dad.locator('.lu b').allTextContents(), chip = n => boss.locator('.who label').filter({ hasText: n }).click(); await chip('小宇'); await have(8); await shot(boss, 'g-undo', false); await btn(boss, '復原').click(); await have(9); await dad.waitForFunction(() => document.querySelectorAll('.lu').length === 9); ok('移除後馬上復原，棒次不變', (await dad.locator('.lu b').allTextContents()).join() === was.join()); await chip('小宇'); await have(8);
+  await step(boss, 1); const was = await dad.locator('.lu b').allTextContents(), chip = n => boss.locator('.who label').filter({ hasText: n }).click(); await chip('小宇'); await have(8); await dad.waitForFunction(() => document.querySelectorAll('.lu').length === 8); await shot(boss, 'g-undo', false); await btn(boss, '復原').click(); await have(9); await dad.waitForFunction(() => document.querySelectorAll('.lu').length === 9); ok('移除後馬上復原，棒次不變', (await dad.locator('.lu b').allTextContents()).join() === was.join()); await chip('小宇'); await have(8);
   await more(boss, '修改紀錄'); const row = boss.locator('.logs li'); await row.filter({ hasText: '移除 小宇' }).first().waitFor(); ok('連續修改合併', (await row.filter({ hasText: '排守備位置' }).allTextContents()).length === 1);
   await row.filter({ hasText: '移除 小宇' }).first().getByRole('button', { name: '還原' }).click(); await dad.waitForFunction(() => document.querySelectorAll('.lu').length === 9); ok('還原名單', true);
 
@@ -62,6 +62,6 @@ module.exports = async ({ url, ok, phone, shot, btn, nav, more, step, menu, wide
   await more(boss, '修改紀錄'); await boss.waitForTimeout(500); ok('紀錄也不留名字', !(await boss.textContent('.logs')).includes('小宇'));
 
   // 下一場沿用上一場的陣容：不帶學長和已刪除的人
-  await nav(boss, '比賽'); await btn(boss, '建立比賽').first().click(); await boss.getByLabel('貼上教練公告').fill('1/2 9:30 vs 黑熊隊 在社區棒球場'); await btn(boss, '帶入欄位').click(); await btn(boss, '建立比賽').last().click(); await btn(boss, '沿用上一場名單').waitFor(); await shot(boss, 'g-last'); await btn(boss, '沿用上一場名單').click(); await have(7); await step(boss, 2);
+  await nav(boss, '比賽'); await btn(boss, '建立比賽').first().click(); await boss.getByText('有教練公告？').click(); await boss.getByLabel('貼上教練公告').fill('1/2 9:30 vs 黑熊隊 在社區棒球場'); await btn(boss, '帶入欄位').click(); await btn(boss, '建立比賽').last().click(); await btn(boss, '沿用上一場名單').waitFor(); await shot(boss, 'g-last'); await btn(boss, '沿用上一場名單').click(); await have(7); await step(boss, 2);
   ok('沿用上一場，連守位和棒次', (await list()).join() === want.filter(n => n !== '小宇' && !n.startsWith('支援')).join() && !(await pos()).includes('未排守位'), [await list(), await pos()]); await wide(boss, '守位'); await boss.setViewportSize({ width: 1280, height: 800 }); await shot(boss, 'g-pc', false);
 };

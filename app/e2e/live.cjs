@@ -1,7 +1,7 @@
 // 開始比賽、多人同時記錄、拖拉跑者、離線與補傳、復原權限、更正建議、換投手、結束
 module.exports = async ({ ok, phone, shot, btn, nav, step, menu, add, parent, wide, team }) => {
   const radio = (p, name) => p.getByRole('radio', { name, exact: true }).check(), { boss, home } = await team(); await add(boss, ['王小宇', '李阿哲']); const mom = await parent(boss, home, '媽媽', '王○宇'), dad = await parent(boss, home, '爸爸', '李○哲'); await nav(boss, '比賽');
-  await btn(boss, '建立比賽').first().click(); await boss.getByLabel('貼上教練公告').fill('12/31 9:30 vs 藍鯨隊 在社區棒球場'); await btn(boss, '帶入欄位').click(); await btn(boss, '建立比賽').last().click(); await btn(boss, '加入學長').waitFor();
+  await btn(boss, '建立比賽').first().click(); await boss.getByText('有教練公告？').click(); await boss.getByLabel('貼上教練公告').fill('12/31 9:30 vs 藍鯨隊 在社區棒球場'); await btn(boss, '帶入欄位').click(); await btn(boss, '建立比賽').last().click(); await btn(boss, '加入學長').waitFor();
   for (const n of ['小宇', '阿哲', '小杰', '安安', '大樹', '小辰', '樂樂', '凱凱', '小恩', '阿德']) { await btn(boss, '加入學長').click(); await boss.getByLabel('稱呼').fill(n); await btn(boss, '加入名單').click(); await boss.locator('.who label').filter({ hasText: n }).waitFor(); } await step(boss, 2);
   await boss.locator('.spot[data-p="投手"]').click(); for (let i = 0; i < 9; i++) await boss.locator('#tray .cand button').first().tap(); await boss.locator('#tray').waitFor({ state: 'detached' }); await step(boss, 3); await btn(boss, '確定名單').click();
 

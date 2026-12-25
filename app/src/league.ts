@@ -52,6 +52,16 @@ export const plan = (d: Schedule, c: League, team: Team, games: Game[], today = 
   return out;
 };
 const sorted = (o: Lg) => Object.entries(o).sort(([a], [b]) => a < b ? -1 : 1);
+/** 建立比賽時可以直接選的對手和場地：先列聯盟的，再列以前自己填過的。場地依使用次數排列 */
+export type Choices = { league: string[]; past: string[] };
+export const choices = (d: Schedule | null, own: string, games: Game[]): { opp: Choices; venue: Choices } => {
+  const times = new Map<string, number>(); for (const g of d?.games ?? []) times.set(g.venue, (times.get(g.venue) ?? 0) + 1);
+  const rest = (league: string[], used: string[]) => [...new Set(used)].filter(x => x && !league.some(y => norm(y) === norm(x))).sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+  const opp = d ? teams(d).filter(t => t !== own) : [], venue = [...times].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  return { opp: { league: opp, past: rest(own ? [...opp, own] : opp, games.map(g => g.opp)) }, venue: { league: venue, past: rest(venue, games.map(g => g.venue)) } };
+};
+/** 公告常用簡稱，例如「光芒」就是「新北光芒」。只有一個符合時才對應 */
+export const match = (c: Choices, s: string) => { const all = [...c.league, ...c.past], x = norm(s), hit = all.filter(y => norm(y) === x), near = x.length > 1 ? all.filter(y => norm(y).includes(x) || x.includes(norm(y))) : []; return hit[0] ?? (near.length === 1 ? near[0] : s); };
 /** 還沒寫進資料庫前，家長也能先看到最新賽程 */
 export const preview = (games: Game[], p: Plan): Game[] => [...games.map(g => { const u = p.update.find(u => u.g.id === g.id); return u ? { ...g, ...u.x } : g; }), ...p.create];
 export const result = (g: Game) => g.lg && g.lg.us !== null && g.lg.them !== null ? `${g.lg.us}：${g.lg.them} ${g.lg.us > g.lg.them ? '勝' : g.lg.us < g.lg.them ? '敗' : '和'}` : '';

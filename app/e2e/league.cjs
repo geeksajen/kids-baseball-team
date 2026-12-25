@@ -20,6 +20,13 @@ module.exports = async ({ ok, phone, shot, btn, nav, more, step, wide, team }) =
   await boss.goto(home + 'more-log'); await boss.locator('.logs li').filter({ hasText: '聯盟賽程變更' }).waitFor(); ok('匯入紀錄合併', (await boss.locator('.logs li').filter({ hasText: '匯入聯盟賽程' }).allTextContents()).join().includes('共 3 場')); await shot(boss, 'l-more');
   await nav(boss, '比賽'); await item(boss, '飛鷹隊').click(); await boss.getByText('13:15 集合').waitFor(); ok('改期後名單還在', (await boss.locator('.steps').textContent()).includes('1 / 9 人'));
 
+  // 建立比賽：對手和場地直接選，不用打字
+  await nav(boss, '比賽'); await btn(boss, '建立比賽').first().click(); const opp = boss.getByLabel('對手', { exact: true }), opts = await opp.locator('option').allTextContents(); ok('對手列出聯盟隊伍，不含自己', opts.join() === '請選擇,飛鷹隊,藍鯨隊,其他，自己輸入', opts);
+  await opp.selectOption({ label: '藍鯨隊' }); await boss.getByLabel('比賽場地', { exact: true }).selectOption({ label: '甲球場' }); await boss.locator('dialog .chips button').last().click(); await boss.locator('.six label').filter({ hasText: /^10$/ }).click(); await boss.evaluate(() => { document.querySelector('dialog').scrollTop = 0; }); await shot(boss, 'l-new', false); await wide(boss, '建立比賽');
+  await btn(boss, '建立比賽').last().click(); await boss.getByRole('heading', { name: '對 藍鯨隊' }).waitFor(); await boss.getByText('甲球場，友誼賽').waitFor(); ok('全部用點的就能建立比賽', true);
+  await nav(boss, '比賽'); await btn(boss, '建立比賽').first().click(); await opp.selectOption({ label: '其他，自己輸入' }); await boss.getByLabel('自己輸入對手').fill('山貓隊'); await boss.getByText('有教練公告？').click(); await boss.getByLabel('貼上教練公告').fill('1/2 9:30 vs 飛鷹 在新球場'); await btn(boss, '帶入欄位').click();
+  ok('公告的簡稱會對上聯盟隊名，沒有的場地改為輸入', await opp.inputValue() === '=飛鷹隊' && await boss.getByLabel('自己輸入比賽場地').inputValue() === '新球場'); await btn(boss, '取消').click();
+
   Object.assign(feed, { checked: new Date(Date.now() - 5 * 864e5).toISOString() }); feed.games.pop(); await boss.goto('about:blank'); await boss.goto(home + 'games');
   await boss.getByText('就沒有更新').waitFor(); await boss.getByText('聯盟賽程已沒有這場').waitFor(); ok('停止更新和消失的場次會提醒', true);
 };

@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { db } from './firebase';
 import { addTo, assign, at, clock, day, DH, entry, fmt, guest, holes, lastLineup, move, readNotice, shareText, short, SIDES, split, SPOTS, STATUS, toM, toT, TYPES, weekend } from './games';
 import { emptyPlayer, POS, type Entry, type Game, type GameData, type GameForm, type Player } from './model';
-import { result } from './league';
+import { choices, match, result, type Choices } from './league';
 import { LeagueNote } from './leagueui';
 import { Checks, PasteSheet } from './importlist';
 import * as ops from './ops';
@@ -43,28 +43,36 @@ function WhenPick({ v, set, mins }: { v: When; set: (x: Partial<When>) => void; 
 const meetOf = (v: When) => v.time && v.lead && toM(v.time) >= v.lead ? toT(toM(v.time) - v.lead) : '';
 const leadOf = (g: { time: string; meet: string }) => g.meet ? Math.max(0, toM(g.time) - toM(g.meet)) : 0;
 
+/** 有資料可選就用下拉選單；選「其他」或原本的內容不在裡面時才需要打字 */
+function Choose({ label, v, set, of, max }: { label: string; v: string; set: (v: string) => void; of: Choices; max: number }) {
+  const all = [...of.league, ...of.past], [own, setOwn] = useState(!!v && !all.includes(v)), typed = <input value={v} maxLength={max} autoFocus={own && !v} aria-label={all.length ? `自己輸入${label}` : undefined} placeholder={all.length ? `輸入${label}` : undefined} onChange={e => set(e.target.value)} />;
+  if (!all.length) return <Field label={label}>{typed}</Field>;
+  const group = (t: string, a: string[]) => a.length > 0 && <optgroup label={t}>{a.map(x => <option key={x} value={`=${x}`}>{x}</option>)}</optgroup>;
+  return <><Field label={label}><select aria-label={label} value={own ? 'own' : v && `=${v}`} onChange={e => { const x = e.target.value; setOwn(x === 'own'); set(x === 'own' ? '' : x.slice(1)); }}>
+    <option value="" disabled>請選擇</option>{group('聯盟', of.league)}{group('以前填過的', of.past)}<option value="own">其他，自己輸入</option></select></Field>{own && <div style={{ marginTop: 8 }}>{typed}</div>}</>;
+}
 function GameSheet({ g }: { g?: Game }) {
   const s = useS(), ui = useUi(), edit = useChange(), [w, setW] = useState<When>(g ? { date: g.date, time: g.time, lead: leadOf(g) } : { date: '', time: '', lead: 45 });
-  const [f, setF] = useState({ opp: g?.opp ?? '', venue: g?.venue ?? '', type: g?.type ?? TYPES[0], side: g?.side ?? SIDES[0], mins: String(g?.mins ?? s.team!.mins), need: String(g?.need ?? s.team!.need), note: g?.note ?? '' }), [ann, setAnn] = useState('');
+  const [f, setF] = useState({ opp: g?.opp ?? '', venue: g?.venue ?? '', type: g?.type ?? TYPES[0], side: g?.side ?? SIDES[0], mins: String(g?.mins ?? s.team!.mins), need: String(g?.need ?? s.team!.need), note: g?.note ?? '' }), [ann, setAnn] = useState(''), [k, setK] = useState(0), [of] = useState(() => choices(s.league.data, s.league.conf?.team ?? '', s.games ?? []));
   const up = (x: Partial<typeof f>) => setF({ ...f, ...x }), n = (v: string) => +v.replace(/\D/g, '');
   const fill = () => {
-    const r = readNotice(ann); setW({ date: r.date ?? w.date, time: r.time ?? w.time, lead: r.meet ? toM(r.time!) - toM(r.meet) : w.lead }); up({ opp: r.opp ?? f.opp, venue: r.venue ?? f.venue });
+    const r = readNotice(ann); setW({ date: r.date ?? w.date, time: r.time ?? w.time, lead: r.meet ? toM(r.time!) - toM(r.meet) : w.lead }); up({ opp: r.opp ? match(of.opp, r.opp) : f.opp, venue: r.venue ? match(of.venue, r.venue) : f.venue }); setK(k + 1);
     ui.toast(Object.keys(r).length ? '已帶入，請確認日期和年份' : '看不出比賽資訊，請直接填寫');
   };
   return <Sheet title={g ? '修改比賽' : '建立比賽'} go={g ? '儲存' : '建立比賽'} act={() => {
     const x: GameForm = { date: w.date, time: w.time, meet: meetOf(w), opp: f.opp.trim(), venue: f.venue.trim(), type: f.type, side: f.side, mins: n(f.mins), need: n(f.need), note: f.note.trim() };
-    const bad = !x.date ? '請選日期' : !x.time ? '請選比賽時間' : !x.opp ? '請填對手' : !x.venue ? '請填地點' : !(x.mins >= 10 && x.mins <= 300) ? '限時請填 10 到 300 分鐘' : !(x.need >= 1 && x.need <= 30) ? '人數請填 1 到 30' : '';
+    const bad = !x.opp ? '請選對手' : !x.venue ? '請選比賽場地' : !x.date ? '請選日期' : !x.time ? '請選比賽時間' : !(x.mins >= 10 && x.mins <= 300) ? '限時請填 10 到 300 分鐘' : !(x.need >= 1 && x.need <= 30) ? '人數請填 1 到 30' : '';
     if (bad) return ui.toast(bad);
     if (g) { edit(g, x, '修改比賽'); ui.close(); return ui.toast('已儲存'); }
     const { id, done } = ops.addGame(db, s.who, x);
     done.catch(e => ui.toast(say(e))); go(`game-${id}`); ui.close(); ui.toast('比賽已建立，接著設定名單');
   }}>
-    {!g && <><Field label="貼上教練公告，自動帶入（可略過）"><textarea rows={2} value={ann} onChange={e => setAnn(e.target.value)} placeholder="1/1 11:00 vs 藍鯨隊 在社區棒球場" /></Field><div className="row" style={{ marginTop: 8 }}><button type="button" onClick={fill}>帶入欄位</button></div></>}
+    {!g && <details><summary>有教練公告？貼上自動帶入</summary><Field label="貼上教練公告"><textarea rows={2} value={ann} onChange={e => setAnn(e.target.value)} placeholder="1/1 11:00 vs 藍鯨隊 在社區棒球場" /></Field><div className="row" style={{ marginTop: 8 }}><button type="button" onClick={fill}>帶入欄位</button></div></details>}
+    <Choose key={`o${k}`} label="對手" v={f.opp} set={v => up({ opp: v })} of={of.opp} max={20} /><Choose key={`v${k}`} label="比賽場地" v={f.venue} set={v => up({ venue: v })} of={of.venue} max={30} />
     <WhenPick v={w} set={x => setW({ ...w, ...x })} mins={n(f.mins) || 90} />
-    <Field label="對手"><input value={f.opp} maxLength={20} onChange={e => up({ opp: e.target.value })} /></Field><Field label="地點"><input value={f.venue} maxLength={30} onChange={e => up({ venue: e.target.value })} /></Field>
-    <div className="two"><Field label="類型"><Pick v={f.type} set={v => up({ type: v })} of={TYPES} /></Field><Field label="主客場"><Pick v={f.side} set={v => up({ side: v })} of={SIDES} /></Field>
+    <details><summary>其他設定：{f.type}，主客{f.side}，{f.mins} 分鐘，{f.need} 人{f.note && '，有備註'}</summary><div className="two"><Field label="類型"><Pick v={f.type} set={v => up({ type: v })} of={TYPES} /></Field><Field label="主客場"><Pick v={f.side} set={v => up({ side: v })} of={SIDES} /></Field>
       <Field label="限時（分鐘）"><input inputMode="numeric" value={f.mins} maxLength={3} onChange={e => up({ mins: e.target.value })} /></Field><Field label="需要人數"><input inputMode="numeric" value={f.need} maxLength={2} onChange={e => up({ need: e.target.value })} /></Field></div>
-    <Field label="備註（選填，任何人都看得到）"><input value={f.note} maxLength={60} onChange={e => up({ note: e.target.value })} /></Field></Sheet>;
+    <Field label="備註（選填，任何人都看得到）"><input value={f.note} maxLength={60} onChange={e => up({ note: e.target.value })} /></Field></details></Sheet>;
 }
 function PostponeSheet({ g }: { g: Game }) {
   const ui = useUi(), edit = useChange(), [w, setW] = useState<When>({ date: g.date, time: g.time, lead: leadOf(g) });

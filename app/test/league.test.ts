@@ -4,7 +4,7 @@ import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, type Firestore } f
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 // @ts-expect-error 抓取程式是沒有型別的純 JavaScript
 import { readPage } from '../../league/parse.mjs';
-import { cleanUrl, HOST, LEAGUE_URL, plan, preview, readSchedule, result, teams } from '../src/league';
+import { choices, cleanUrl, HOST, LEAGUE_URL, match, plan, preview, readSchedule, result, teams } from '../src/league';
 import type { Game, League, Schedule } from '../src/model';
 import * as ops from '../src/ops';
 
@@ -52,6 +52,13 @@ describe('比對', () => {
   });
   test('從賽程消失只提醒', () => { const d = load(); d.games = d.games.filter(g => g.no !== 'G1'); expect(run(d, all)).toEqual({ create: [], update: [], gone: [g1.id] }); });
   test('找不到隊名或換季時不動舊比賽', () => { expect(run(load(), all, { team: '改名隊', lead: 0 })).toEqual({ create: [], update: [], gone: [] }); expect(run({ ...load(), season: '2027-U12-6' }, all).gone).toEqual([]); });
+});
+
+describe('建立比賽的選項', () => {
+  const G = (opp: string, venue: string) => ({ opp, venue }) as Game, c = choices(load(), '黑熊隊', [G('藍鯨隊', '新球場'), G('山貓隊', '甲球場'), G('黑熊隊', '新球場')]);
+  test('聯盟隊伍排前面，不含自己；以前填過的接在後面，不重複', () => { expect(c.opp.league).not.toContain('黑熊隊'); expect(c.opp.league).toContain('藍鯨隊'); expect(c.opp.past).toEqual(['山貓隊']); expect(c.venue.league[0]).toBe('甲球場'); expect(c.venue.past).toEqual(['新球場']); });
+  test('沒有聯盟賽程時只有以前填過的', () => expect(choices(null, '', [G('山貓隊', '新球場')])).toEqual({ opp: { league: [], past: ['山貓隊'] }, venue: { league: [], past: ['新球場'] } }));
+  test('簡稱只有一個符合時才對應', () => { const o = { league: ['親子勇士白', '親子勇士藍', '新北光芒'], past: [] }; expect(['光芒', '親子勇士', '新 北光芒', '別隊'].map(x => match(o, x))).toEqual(['新北光芒', '親子勇士', '新北光芒', '別隊']); });
 });
 
 describe('寫入與權限', () => {
