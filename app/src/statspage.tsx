@@ -6,6 +6,9 @@ import type { Game, PlayEv, Player } from './model';
 import { ip, replay, summary, sum } from './play';
 import { change, go, to, useS } from './session';
 import * as T from './stats';
+import { mileCard, playerCard, teamCard } from './cards';
+import { CardSheet } from './sharecard';
+import { useUi } from './ui';
 
 /* ---------- 期間：在各頁之間切換時記住 ---------- */
 let kept: T.Span | null = null;
@@ -56,11 +59,13 @@ export function PlayerStats({ id }: { id: string }) {
   return games ? <PlayerBody id={id} games={games} /> : <p className="dim in" style={{ paddingBlock: 20 }}>讀取數據中…</p>;
 }
 function PlayerBody({ id, games }: { id: string; games: Game[] }) {
+  const s = useS(), ui = useUi(), p = s.players?.find(x => x.id === id), team = s.team?.name ?? '', open = p && p.status !== 'hidden'; // 隱藏的球員不提供分享
   const { now, bar, list } = useSpan(games), me = T.isP(id), mine = list.filter(g => T.played(g, me)), t = T.total(mine, me), l3 = T.total(mine.slice(-3), me), m = T.miles(games, id), rows = [...mine].reverse();
   const pit = rows.map(g => ({ g, x: T.total([g], me) })).filter(r => r.x.pg), max = Math.max(1, ...pit.map(r => r.x.pn));
   return <><div className="hero more"><div className="in solo"><div>{bar}
     <div className="figs"><Fig v={T.avg(t.h, t.ab)} t="打擊率" /><Fig v={T.avg(t.on, t.obd)} t="上壘率" /><Fig v={T.avg(t.tb, t.ab)} t="長打率" /></div>
-    <p className="dim" style={{ marginTop: 8 }}>{T.spanName(now)}，{t.g} 場 {t.pa} 打席{t.pa > 0 && t.pa < 20 && '。場次還少，數字起伏大是正常的'}</p></div></div></div>
+    <p className="dim" style={{ marginTop: 8 }}>{T.spanName(now)}，{t.g} 場 {t.pa} 打席{t.pa > 0 && t.pa < 20 && '。場次還少，數字起伏大是正常的'}</p>
+    {open && t.g > 0 && <div className="row" style={{ marginTop: 16 }}><button onClick={() => ui.open(<CardSheet title="分享球員卡" file="player-card" kinds={t.pg ? ['打擊', '投球'] : undefined} make={(hide, k) => playerCard({ p, team, span: now, list, miles: m, hide, pitch: k === 1 })} />)}>分享球員卡</button></div>}</div></div></div>
     <div className="in">{m.goal && <p className="goal">再 {m.goal.left} {m.goal.unit}，就累計{m.goal.what} {m.goal.at} {m.goal.unit}了！</p>}
       <section><h2>每場打席</h2>{rows.length ? <><div className="key"><span><i className="on" />安打、保送、觸身（計入上壘率）</span><span><i />其他結果</span></div>
         <ul>{rows.map(g => { const a = T.results(g, me); return <li key={g.id} className="pas"><When g={g} /><div className="cells">{a.map((r, i) => <span key={i} className={T.ONB.includes(r) ? 'on' : ''}>{T.SHORT[r]}</span>)}{!a.length && <span className="none">沒有打席</span>}</div></li>; })}</ul></>
@@ -69,7 +74,7 @@ function PlayerBody({ id, games }: { id: string; games: Game[] }) {
       {t.pa + t.r + t.sb > 0 && <section><h2>打擊累計</h2><Facts of={[['打席', t.pa], ['打數', t.ab], ['安打', t.h], ['二壘安打', t.h2], ['三壘安打', t.h3], ['全壘打', t.hr], ['打點', t.rbi], ['得分', t.r], ['保送', t.bb], ['觸身球', t.hp], ['三振', t.k], ['盜壘', t.sb]]} /></section>}
       {t.pg > 0 && <section><h2>投球</h2><Facts of={[['出賽', t.pg], ['局數', ip(t.po)], ['用球數', t.pn], ['好球率', T.pct(t.ps, t.pn)], ['三振', t.pk], ['四死球', t.pbb], ['每局失分', T.per(t.pr * 3, t.po)], ['每局三振', T.per(t.pk * 3, t.po)]]} />
         <h3 style={{ marginTop: 20 }}>每場用球數</h3><ul>{pit.map(({ g, x }) => <li key={g.id} className="runs"><When g={g} /><span className="bars"><Bar v={x.pn} max={max} /></span><span className="dim num">{ip(x.po)}局</span></li>)}</ul></section>}
-      <section><h2>里程碑</h2>{m.out.length ? <><p className="dim">從加入以來的紀錄，不受上面的期間影響。</p><ul>{m.out.map(x => <li key={x.t} className="mile"><b>{x.t}</b><span className="dim">{day(x.g.date).getFullYear()}/{md(x.g)} 對 {x.g.opp}</span></li>)}</ul></> : <p className="dim">第一次出賽後就會開始累積。</p>}</section></div></>;
+      <section><h2>里程碑</h2>{m.out.length ? <><p className="dim">從加入以來的紀錄，不受上面的期間影響。</p><ul>{m.out.map(x => <li key={x.t} className="mile"><span><b>{x.t}</b><br /><span className="dim">{day(x.g.date).getFullYear()}/{md(x.g)} 對 {x.g.opp}</span></span>{open && <button aria-label={`分享${x.t}`} onClick={() => ui.open(<CardSheet title="分享里程碑" file="milestone" make={hide => mileCard({ p, team, m: x, hide })} />)}>分享</button>}</li>)}</ul></> : <p className="dim">第一次出賽後就會開始累積。</p>}</section></div></>;
 }
 
 /* ---------- 球隊數據頁 ---------- */
@@ -85,7 +90,7 @@ export function StatsPage() {
   return players && games ? <StatsBody players={players} games={games} /> : <p className="loading">讀取中…</p>;
 }
 function StatsBody({ players, games }: { players: Player[]; games: Game[] }) {
-  const s = useS(), { bar, list } = useSpan(games), [by, setBy] = useState(sorted), t = T.total(list, () => true), R = T.scores(list), { win, lose, tie } = T.record(R), max = Math.max(1, ...R.flatMap(x => [x.us, x.them]));
+  const s = useS(), ui = useUi(), { now, bar, list } = useSpan(games), [by, setBy] = useState(sorted), t = T.total(list, () => true), R = T.scores(list), { win, lose, tie } = T.record(R), max = Math.max(1, ...R.flatMap(x => [x.us, x.them]));
   // players 已經依背號排好。不在名單上的人（單場支援、已刪除或隱藏的球員）合併成一列，全隊的合計才對得起來
   const shown = players.filter(p => p.status !== 'hidden'), ids = new Set(shown.map(p => p.id)), L = shown.map(p => ({ p, t: T.total(list, T.isP(p.id)) })).filter(x => x.t.g), rest: T.Pick = r => !r.pid || !ids.has(r.pid), other = T.total(list, rest);
   const plain = list.every(g => g.roster.every(r => !rest(r) || (r.guest && !r.pid && r.name !== '已刪除球員'))), otherName = plain ? '單場支援' : '支援與其他';
@@ -95,7 +100,7 @@ function StatsBody({ players, games }: { players: Player[]; games: Game[] }) {
   const cells = (x: T.Total) => BAT.map(c => <td key={c[0]} className="num">{c[1](x)}</td>), pcells = (x: T.Total) => PIT.map(c => <td key={c[0]} className="num">{c[1](x)}</td>);
   return <><div className="hero"><div className="in solo"><div><h1 style={{ margin: '0 0 14px' }}>{list.length ? `${win} 勝 ${lose} 敗${tie ? ` ${tie} 和` : ''}` : '還沒有比賽記錄'}</h1>{bar}
     <div className="figs quad"><Fig v={T.avg(t.h, t.ab)} t="打擊率" /><Fig v={T.avg(t.on, t.obd)} t="上壘率" /><Fig v={T.per(sum(R.map(x => x.us)), R.length)} t="每場得分" /><Fig v={T.per(sum(R.map(x => x.them)), R.length)} t="每場失分" /></div>
-    {kids.length > 0 && <div className="row" style={{ marginTop: 16 }}>{kids.map(p => <button key={p.id} onClick={() => go(`player-${p.id}`)}>看{p.name}的數據</button>)}</div>}</div></div></div>
+    {(list.length > 0 || kids.length > 0) && <div className="row" style={{ marginTop: 16 }}>{list.length > 0 && <button onClick={() => ui.open(<CardSheet title="分享球隊戰績" file="team-record" make={hide => teamCard({ team: s.team?.name ?? '', span: now, list, players, hide })} />)}>分享戰績</button>}{kids.map(p => <button key={p.id} className="ghost" onClick={() => go(`player-${p.id}`)}>看{p.name}的數據</button>)}</div>}</div></div></div>
     <div className="in">{list.length ? <><section><h2>各場得分與失分</h2><div className="key"><span><i className="on" />我們得分</span><span><i className="them" />對手得分</span></div>
       <ul>{[...R].reverse().map(({ g, us, them }) => <li key={g.id}><button className="plain" onClick={() => go(`game-${g.id}`)}><span className="runs"><When g={g} /><span className="bars"><Bar v={us} max={max} /><Bar v={them} max={max} them /></span><b>{us > them ? '勝' : us < them ? '敗' : '和'}</b></span></button></li>)}</ul></section>
       {stars.length > 0 && <section><h2>這段期間的亮點</h2><div className="stars">{stars}</div></section>}
