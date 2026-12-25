@@ -72,7 +72,7 @@ function PostponeSheet({ g }: { g: Game }) {
 }
 function CancelSheet({ g }: { g: Game }) {
   const ui = useUi(), edit = useChange();
-  return <Sheet title={`取消對 ${g.opp} 的比賽？`} go="取消比賽" red act={() => { edit(g, { status: 'cancel' }, '取消比賽'); ui.close(); }}><p>名單會保留，之後可以恢復。</p></Sheet>;
+  return <Sheet title={`取消對 ${g.opp} 的比賽？`} go="取消比賽" red act={() => { edit(g, { status: 'cancel' }, '取消比賽'); ui.close(); }}><p>{g.live ? '已經記錄的內容會保留，但不計入球隊數據。之後可以恢復，接著記錄。' : '名單會保留，之後可以恢復。'}</p></Sheet>;
 }
 
 /* ---------- 名單：勾選、貼接龍、學長 ---------- */
@@ -219,13 +219,16 @@ function GameButtons({ g }: { g: Game }) {
   const s = useS(), ui = useUi(), edit = useChange();
   const share = (g.status === 'set' || g.status === 'live') && <button onClick={() => ui.open(<Sheet title="貼到 LINE 群"><CopyBox rows={5} label="訊息內容" text={shareText(g, base())} /><p className="dim" style={{ marginTop: 8 }}>第一次開啟的人要先輸入球隊通行碼。</p></Sheet>)}>複製給 LINE 群</button>;
   const to = (status: Game['status'], what: string, x: Partial<GameData> = {}) => edit(g, { status, ...x }, what);
-  if (!s.isStaff || g.status === 'live') return share || null;
-  if (g.status === 'cancel') return <button onClick={() => to('draft', '恢復比賽')}>恢復這場比賽</button>;
-  if (g.status === 'done' && g.live) return <button className="ghost" onClick={() => { to('live', '繼續記錄', { live: { ...g.live!, end: null } }); location.hash = `live-${g.id}`; }}>繼續記錄</button>;
+  const stop = <button className="ghost" onClick={() => ui.open(<CancelSheet g={g} />)}>取消比賽</button>;
+  if (!s.isStaff) return share || null;
+  if (g.status === 'live') return <>{share}{stop}</>;
+  // 記錄過的比賽恢復後接著記，不能重新開始，否則舊紀錄會混進來
+  if (g.status === 'cancel') return <button onClick={() => g.live ? to('live', '恢復比賽', { live: { ...g.live, end: null } }) : to('draft', '恢復比賽')}>恢復這場比賽</button>;
+  if (g.status === 'done' && g.live) return <><button className="ghost" onClick={() => { to('live', '繼續記錄', { live: { ...g.live!, end: null } }); location.hash = `live-${g.id}`; }}>繼續記錄</button>{stop}</>;
   if (g.status === 'done') return <button className="ghost" onClick={() => to('set', '改回名單確定')}>改回名單確定</button>;
   return <>{g.status === 'draft' ? <button disabled={!g.roster.length} onClick={() => { to('set', '確定名單', { moved: false }); const n = g.need - g.roster.length; ui.toast(n > 0 ? `名單已確定，還差 ${n} 人` : '名單已確定'); }}>確定名單</button> : <>{!s.league.old && !s.oldLive && <button onClick={() => ui.open(<StartSheet g={g} />)}>開始比賽</button>}{share}</>}
     <button className="ghost" onClick={() => ui.open(<GameSheet g={g} />)}>修改比賽</button><button className="ghost" onClick={() => ui.open(<PostponeSheet g={g} />)}>延期</button>
-    {g.status === 'set' && <button className="ghost" onClick={() => to('done', '比賽結束')}>不記錄，標示結束</button>}<button className="ghost" onClick={() => ui.open(<CancelSheet g={g} />)}>取消比賽</button></>;
+    {g.status === 'set' && <button className="ghost" onClick={() => to('done', '比賽結束')}>不記錄，標示結束</button>}{stop}</>;
 }
 const LiveBox = ({ g }: { g: Game }) => { const L = useLive(g); return L ? <BoxView g={g} L={L} /> : <p className="loading">讀取中…</p>; };
 export function GamePage({ id }: { id: string }) {

@@ -35,4 +35,6 @@ module.exports = async ({ url, ok, phone, shot, btn, nav, enter, wide, team }) =
 
   await boss.reload(); await btn(boss, '結束比賽').click(); await boss.locator('dialog').getByRole('button', { name: '結束比賽' }).click(); await btn(boss, '繼續記錄').waitFor(); await mom.getByText('目前沒有在記錄').waitFor(); await nav(mom, '比賽'); await mom.locator('.item').filter({ hasText: '1：2' }).waitFor(); ok('結束後列表有比分', true); await mom.locator('.item').first().click(); await mom.getByRole('heading', { name: '逐筆記錄' }).waitFor(); await shot(mom, 'v-done');
   await btn(boss, '繼續記錄').click(); await board(boss, '1 : 2'); ok('可以繼續記錄', true);
+  await boss.getByRole('link', { name: '離開' }).click(); await btn(boss, '取消比賽').click(); await boss.locator('dialog').getByRole('button', { name: '取消比賽' }).click(); await btn(boss, '恢復這場比賽').waitFor(); await mom.getByText('已取消', { exact: true }).first().waitFor();
+  await btn(boss, '恢復這場比賽').click(); await btn(boss, '進入比賽記錄').click(); await board(boss, '1 : 2'); ok('記錄中可以取消，恢復後紀錄還在', true);
 };
