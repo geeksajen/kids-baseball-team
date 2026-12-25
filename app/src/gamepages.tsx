@@ -247,11 +247,14 @@ function PickStep({ g }: { g: Game }) {
     // 復原時放回原本的棒次；守位若已經換人守，就不搶回來
     ui.toast(`已移除 ${r.name}`, () => edit(now.current, c => { const roster = c.roster.filter(x => x.id !== r.id), taken = !!r.pos && roster.some(x => x.pos === r.pos); roster.splice(i, 0, taken ? { ...r, pos: '' } : r); return { roster }; }, `復原 ${r.name}`));
   };
+  // 守位和棒次會一起清掉，所以要能整份復原；這段時間別人加的人也要留著
+  const clear = () => { const old = g.roster; edit(g, { roster: [] }, '全部取消名單'); ui.toast(`已取消 ${old.length} 人`, () => edit(now.current, c => ({ roster: addTo(old, c.roster) }), '復原名單')); };
   const chip = (key: string, text: string, r: Entry | undefined, add: () => void) => <label key={key}><input type="checkbox" checked={!!r} onChange={() => r ? drop(r) : add()} /><span>{text}</span></label>;
   return <section><h2>誰會到？</h2>
     {last && <div className="note"><b>和上一場差不多？</b>帶入 {fmt(last.game.date)} 對 {last.game.opp} 的 {last.roster.length} 人，連守位和棒次一起。<div className="row" style={{ marginTop: 10 }}><button className="go" onClick={() => { edit(g, c => ({ roster: addTo(c.roster, last.roster) }), '沿用上一場名單'); ui.toast('已帶入，再點一下不能來的人就會移除'); }}>沿用上一場名單</button></div></div>}
-    <div className="row" style={{ marginTop: 12 }}><button onClick={() => ui.open(<PasteSheet g={g} />)}>貼上名單</button><button onClick={() => ui.open(<GuestSheet g={g} />)}>加入學長</button>{left.length > 1 && <button onClick={() => edit(g, c => ({ roster: addTo(c.roster, left.map(entry)) }), '勾選名單')}>{left.length === team.length ? '全選' : '其他人也全選'}</button>}</div>
-    <p className="dim" style={{ marginTop: 14 }}>點名字加入，再點一次移除。</p>
+    <div className="row" style={{ marginTop: 12 }}><button onClick={() => ui.open(<PasteSheet g={g} />)}>貼上名單</button><button onClick={() => ui.open(<GuestSheet g={g} />)}>加入學長</button></div>
+    {(team.length > 0 || g.roster.length > 0) && <div className="row sp" style={{ marginTop: 14 }}><p><b>已選 {g.roster.length} 人</b><br /><span className="dim">點名字加入，再點一次移除。</span></p>
+      <div className="row"><button disabled={!left.length} onClick={() => edit(g, c => ({ roster: addTo(c.roster, left.map(entry)) }), '全選名單')}>全選</button><button disabled={!g.roster.length} onClick={clear}>全取消</button></div></div>}
     <div className="chips who">{team.map(p => chip(p.id, `${p.no ? `#${p.no} ` : ''}${p.name}`, g.roster.find(r => r.pid === p.id), () => edit(g, c => ({ roster: addTo(c.roster, [entry(p)]) }), '勾選名單')))}{more.map(r => chip(r.id, `${r.name}${r.guest ? '（支援）' : ''}`, r, () => {}))}</div>
     {!team.length && <p className="note">還沒有現役球員。用「貼上名單」就會一起建立。</p>}</section>;
 }
