@@ -5,7 +5,7 @@ import { db } from './firebase';
 import type { Game, GameData, LogEntry, Parent, Staff, Team } from './model';
 import { LeagueSection } from './leagueui';
 import * as ops from './ops';
-import { base, Do } from './players';
+import { base, ClaimSheet, Do } from './players';
 import { change, to, useList, useS } from './session';
 import { CopyBox, Field, say, Sheet, useUi } from './ui';
 
@@ -52,9 +52,17 @@ function StaffArea() {
     <section><h2>認領的家長</h2><ul>{(parents ?? []).map(p => <li key={p.id} className="row sp"><span><b>{p.nick}</b><br /><span className="dim">{p.kids.map(name).join('、')}</span></span><Do label="取消認領" act={async () => { await ops.dropParent(db, s.who, p.id); ui.toast('已取消'); }} /></li>)}{!parents?.length && <li className="dim">還沒有</li>}</ul></section>
     <section><h2>修改紀錄</h2><ul className="logs">{groups.map(({ e, n }) => <li key={e.id}><span><b>{e.what}</b>{n > 1 && `，共 ${n} ${e.what === '匯入聯盟賽程' ? '場' : '次'}`}<br /><span className="dim">{e.at.toDate().toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}，{e.nick}</span></span>{e.before && <Do label="還原" act={() => back(e)} />}</li>)}</ul>{logs?.length === n && <button onClick={() => setN(n + 30)}>看更早的紀錄</button>}</section></>;
 }
+/** 還沒有身分的人：說明家長和教練能做什麼。沒登入時整頁只有一個登入按鈕，登入後才出現各自的動作 */
+function Join() {
+  const s = useS(), ui = useUi(), mine = s.asks.find(a => a.uid === s.uid && !a.pid), kids = s.asks.filter(a => a.uid === s.uid && a.pid), name = (pid: string) => s.players?.find(p => p.id === pid)?.name ?? '';
+  return <ul className="join">
+    <li><h2>家長</h2><p>認領小孩後，可以看到隊員全名、幫忙記錄比賽。</p><p className="dim">由教練審核</p>
+      {s.uid && <>{s.kids.length > 0 && <p>已認領：{s.kids.map(name).join('、')}</p>}{kids.map(a => <p key={a.id}>認領{name(a.pid)}的申請已送出，等教練審核。</p>)}<button className={s.kids.length || kids.length ? '' : 'go'} onClick={() => ui.open(<ClaimSheet />)}>{s.kids.length || kids.length ? '再認領一位' : '認領我的小孩'}</button></>}</li>
+    <li><h2>教練、隊務</h2><p>管理{s.team!.name}的球員和比賽。帶好幾隊的話，每一隊各申請一次。</p><p className="dim">由管理員核准</p>
+      {s.uid && (mine ? <><p>已送出申請，等管理員核准。</p><Do label="取消申請" act={() => ops.dropAsk(db, s.who, mine.id)} /></> : <Do label="申請成為教練" act={() => ops.ask(db, s.who, '')} />)}</li></ul>;
+}
 export function MorePage() {
-  const s = useS(), mine = s.asks.find(a => a.uid === s.uid && !a.pid);
-  return <div className="in"><section><h1>更多</h1><Account role={s.isAdmin ? '管理員' : s.staff ? s.staff.title : s.kids.length ? '家長' : ''} /></section>
-    {s.isStaff ? <StaffArea /> : <section><h2>你是{s.team!.name}的教練嗎？</h2><p>登入後提出申請，管理員核准就能管理這支球隊。帶好幾隊的話，每一隊各申請一次。</p><div style={{ marginTop: 10 }}>
-      {!s.uid ? <GoogleButton /> : mine ? <div className="row"><p>已送出申請，等管理員核准。</p><Do label="取消申請" act={() => ops.dropAsk(db, s.who, mine.id)} /></div> : <Do className="go" label="申請成為教練" act={() => ops.ask(db, s.who, '')} />}</div></section>}</div>;
+  const s = useS();
+  if (!s.uid) return <div className="in"><section><h1>登入</h1><p style={{ marginTop: 8 }}>只看比賽和名單，不用登入。以下兩種人才需要：</p><Join /><div style={{ marginTop: 20 }}><GoogleButton /></div></section></div>;
+  return <div className="in"><section><h1>更多</h1><Account role={s.isAdmin ? '管理員' : s.staff ? s.staff.title : s.kids.length ? '家長' : ''} /></section>{s.isStaff ? <StaffArea /> : <section><Join /></section>}</div>;
 }

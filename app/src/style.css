@@ -120,3 +120,4 @@ body.onlive nav{display:none}body.picking .board{position:static}body.onlive{pad
 .board .sync{background:#ffd84d;color:#17201a;text-align:center;font-weight:700;font-size:14px;padding:4px}.big2{font-size:22px}.num-in{width:100%;position:static!important;opacity:1!important;height:44px!important}
 
 .teams .item{display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit;min-height:60px;font-size:19px}.teams .item span:last-child{margin-left:auto}
+.join{margin-top:18px}.join li{padding:16px 0}.join h2{font-size:19px;margin:0 0 4px}.join button{margin-top:12px}
