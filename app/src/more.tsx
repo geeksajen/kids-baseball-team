@@ -5,8 +5,8 @@ import { db } from './firebase';
 import type { Game, GameData, LogEntry, Parent, Staff, Team } from './model';
 import { LeagueSection } from './leagueui';
 import * as ops from './ops';
-import { base, ClaimSheet, Do } from './players';
-import { change, to, useList, useS } from './session';
+import { ClaimSheet, Do } from './players';
+import { change, to, useList, useS, share } from './session';
 import { CopyBox, Field, say, Sheet, useUi } from './ui';
 
 function TeamSheet({ t }: { t: Team }) {
@@ -71,7 +71,7 @@ const PAGES: Record<string, [string, () => React.ReactNode]> = { review: ['待�
 function Index() {
   const s = useS(), ui = useUi(), n = useAsks().length, sub: Record<string, string> = { review: n ? '' : '目前沒有申請', people: '教練、隊務和認領的家長', team: s.league.conf ? '隊名、限時、聯盟賽程（同步中）' : '隊名、限時、聯盟賽程', log: '看誰改了什麼，可以還原', me: `${s.who.nick}，${role(s)}` };
   return <ul className="index">{Object.entries(PAGES).map(([k, [t]]) => <li key={k}><a className="item" href={to(`more-${k}`)}><span><b>{t}</b>{sub[k] && <><br /><span className="dim">{sub[k]}</span></>}</span>{k === 'review' && n > 0 && <span className="count">{n}</span>}<span aria-hidden="true">›</span></a></li>)}
-    <li><button className="item" onClick={() => ui.open(<Sheet title="分享球隊"><p>貼到 LINE 群組，點了就能看，不用登入。</p><CopyBox label="球隊連結" text={`${s.team!.name} 紀錄簿：\n${base()}${to('games')}`} /></Sheet>)}><span><b>分享球隊連結</b><br /><span className="dim">貼到 LINE 群組</span></span><span aria-hidden="true">›</span></button></li></ul>;
+    <li><button className="item" onClick={() => ui.open(<Sheet title="分享球隊"><p>貼到 LINE 群組，點了就能看，不用登入。</p><CopyBox label="球隊連結" text={`${s.team!.name} 紀錄簿：\n${share('games')}`} /></Sheet>)}><span><b>分享球隊連結</b><br /><span className="dim">貼到 LINE 群組</span></span><span aria-hidden="true">›</span></button></li></ul>;
 }
 /** 還沒有身分的人：說明家長和教練能做什麼。沒登入時整頁只有一個登入按鈕，登入後才出現各自的動作 */
 function Join() {

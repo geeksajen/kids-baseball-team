@@ -8,10 +8,9 @@ import { choices, match, result, type Choices } from './league';
 import { LeagueNote } from './leagueui';
 import { Checks, PasteSheet } from './importlist';
 import * as ops from './ops';
-import { base } from './players';
 import { BoxView, Claims, joinLate, StartSheet, useLive } from './livepage';
 import { halfName, sum } from './play';
-import { change, go, to as url, useS } from './session';
+import { change, go, to as url, useS, share } from './session';
 import { CopyBox, Field, Pick, say, Sheet, useUi } from './ui';
 
 const useChange = () => { const s = useS(), ui = useUi(); return (g: Game, x: Partial<GameData> | ((g: Game) => Partial<GameData>), what: string) => change(s.who, g, x, what, e => ui.toast(say(e))); };
@@ -90,7 +89,7 @@ function DropSheet({ g }: { g: Game }) {
   const s = useS(), ui = useUi();
   return <Sheet title={`刪除對 ${g.opp} 的比賽？`} go="刪除比賽" red act={() => {
     // 不等伺服器回應，沒有訊號時也能刪；失敗時比賽會自動回到列表
-    const { before, done } = ops.dropGame(db, s.who, g); ui.close(); if (location.hash.endsWith(`/game-${g.id}`)) go('games');
+    const { before, done } = ops.dropGame(db, s.who, g); ui.close(); if (location.hash.endsWith(`game-${g.id}`)) go('games');
     done.catch(e => { console.warn(e); ui.toast('沒有刪除成功，比賽還在。如果網站剛更新，請管理員先發布新的安全規則'); });
     setTimeout(() => ui.toast('已刪除比賽', () => { ops.undropGame(db, s.who, g.id, before).catch(e => ui.toast(say(e))); }), 80); // 換頁會清掉「復原」，等換完再顯示
   }}><p>{fmt(g.date)} {g.time}，{g.venue}</p><p style={{ marginTop: 8 }}>{g.live ? <b>這場已經有比賽記錄，刪除後會從球隊和球員數據中扣掉。</b> : '名單和守位會一起刪除。'}刪錯了可以到「更多」的「修改紀錄」還原。</p></Sheet>;
@@ -225,7 +224,7 @@ function MenuSheet({ g }: { g: Game }) {
 const Menu = ({ g }: { g: Game }) => { const ui = useUi(); return <button className="ghost dots3" aria-label="更多操作" onClick={() => ui.open(<MenuSheet g={g} />)}>⋯</button>; };
 export function ShareButton({ g, className }: { g: Game; className?: string }) {
   const ui = useUi();
-  return <button className={className} onClick={() => ui.open(<Sheet title="貼到 LINE 群"><CopyBox rows={5} label="訊息內容" text={shareText(g, base() + url(`game-${g.id}`))} /><p className="dim" style={{ marginTop: 8 }}>點連結就能直接看，不用登入，名字會遮住一個字。</p></Sheet>)}>複製給 LINE 群</button>;
+  return <button className={className} onClick={() => ui.open(<Sheet title="貼到 LINE 群"><CopyBox rows={5} label="訊息內容" text={shareText(g, share(`game-${g.id}`))} /><p className="dim" style={{ marginTop: 8 }}>點連結就能直接看，不用登入，名字會遮住一個字。</p></Sheet>)}>複製給 LINE 群</button>;
 }
 function GameButtons({ g }: { g: Game }) {
   const s = useS(), edit = useChange(), share = (g.status === 'set' || g.status === 'live') && <ShareButton g={g} />;

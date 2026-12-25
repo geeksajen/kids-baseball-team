@@ -8,7 +8,6 @@ import { go, to, useS } from './session';
 import { PlayerStats } from './statspage';
 import { Field, Pick, say, Sheet, useUi } from './ui';
 
-export const base = () => location.origin + location.pathname;
 const HAND: [string, string][] = [['', '未填'], ['右', '右'], ['左', '左'], ['左右', '左右開弓']];
 const GRADE: (string | [string, string])[] = [['', '未填'], '四年級', '五年級', '六年級', '七年級', '八年級', '九年級'];
 
