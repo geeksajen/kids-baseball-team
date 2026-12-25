@@ -30,7 +30,7 @@ module.exports = async ({ ok, phone, shot, btn, nav, step, menu, add, parent, wi
   await boss.context().setOffline(false); await mom.getByText('換投手').waitFor({ timeout: 30000 }); await mom.locator('.now').filter({ hasText: '2 球' }).waitFor(); ok('連線後依序補傳', true);
 
   // 沒登入的人只能看，網址直接打開也不能記
-  const fan = await phone(home + 'games'); await btn(fan, '查看出賽名單').click(); await fan.locator('.lu').first().waitFor(); ok('沒登入不能記錄', await btn(fan, '進入比賽記錄').count() === 0 && await fan.getByRole('button', { name: /沒人記/ }).count() === 0); await shot(fan, 'v-fan'); await fan.goto(fan.url().replace('game-', 'live-')); await fan.getByText('記錄比賽要先登入').waitFor(); ok('記錄頁要登入', await fan.locator('.keys').count() === 0);
+  const fan = await phone(home + 'games'); await fan.locator('.next .now2').waitFor(); ok('首頁顯示比賽中的比分和局面', await fan.locator('.next .score .num').count() === 2 && (await fan.textContent('.next')).includes('比賽進行中') && await fan.locator('#field').count() === 0); await shot(fan, 'v-home', false); await wide(fan, '首頁比賽中'); await btn(fan, '看完整記錄').click(); await fan.locator('.lu').first().waitFor(); ok('沒登入不能記錄', await btn(fan, '進入比賽記錄').count() === 0 && await fan.getByRole('button', { name: /沒人記/ }).count() === 0); await shot(fan, 'v-fan'); await fan.goto(fan.url().replace('game-', 'live-')); await fan.getByText('記錄比賽要先登入').waitFor(); ok('記錄頁要登入', await fan.locator('.keys').count() === 0);
 
   // 投球、換投手
   await tap(mom, '打進場'); await radio(mom, '2'); await btn(mom, '被安打').click(); await board(dad, '1 : 2'); await shot(mom, 'v-pit', false);

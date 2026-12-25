@@ -15,7 +15,7 @@ module.exports = async ({ ok, phone, shot, btn, nav, step, wide, team }) => {
   // 沒登入的人看不到全名；教練改名、補背號之後，貼本名還是對得上
   const mom = await phone(home + 'players'); await mom.locator('li').filter({ hasText: '李○哲' }).first().waitFor(); ok('沒登入不能匯入，也看不到全名', await btn(mom, '貼上名單匯入').count() === 0 && !(await mom.textContent('body')).includes('李阿哲'));
   await nav(boss, '球員'); await boss.locator('li button').filter({ hasText: '李阿哲' }).click(); await btn(boss, '修改資料').click(); await boss.getByLabel('名字', { exact: true }).fill('小哲'); await boss.getByLabel('背號', { exact: true }).fill('9'); await btn(boss, '儲存').click(); await boss.getByRole('heading', { name: '小哲' }).waitFor();
-  await nav(boss, '比賽'); await btn(boss, '設定出賽名單').click(); await step(boss, 2); await boss.locator('.lu').filter({ hasText: '#9' }).waitFor(); ok('補上背號後名單會顯示', true);
+  await nav(boss, '比賽'); await boss.locator('.hero .lineup').first().click(); await step(boss, 2); await boss.locator('.lu').filter({ hasText: '#9' }).waitFor(); ok('補上背號後名單會顯示', true);
   await step(boss, 1); await paste('貼上名單', '1.李阿哲'); ok('改名後貼本名仍對得上', (await tags()).join() === '已對上' && (await dlg.locator('li').textContent()).includes('小哲')); await btn(boss, '取消').click();
   await paste('貼上名單', '1.高學長'); await dlg.getByText('更改').click(); await dlg.getByRole('checkbox', { name: '新增為支援學長' }).check(); ok('球員和學長只能選一種', !await dlg.getByRole('checkbox', { name: '新增為球員' }).isChecked()); await btn(boss, '加入名單').click(); await boss.locator('.who label').filter({ hasText: '高學長' }).waitFor(); await nav(mom, '比賽'); await btn(mom, '查看出賽名單').click(); await mom.locator('.lu').filter({ hasText: '高○長' }).waitFor(); ok('支援學長的名字也會遮住', !(await mom.textContent('body')).includes('高學長'));
 };

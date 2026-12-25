@@ -143,4 +143,21 @@ export const split = (games: Game[], today = iso(new Date())) => {
   const k = (g: Game) => g.date + g.time, up = games.filter(g => g.status === 'live' || (g.date >= today && (g.status === 'draft' || g.status === 'set'))).sort((a, b) => +(b.status === 'live') - +(a.status === 'live') || (k(a) < k(b) ? -1 : 1));
   return { up, old: games.filter(g => !up.includes(g)).sort((a, b) => k(a) < k(b) ? 1 : -1) };
 };
+/* 離比賽多久：far 還有 4 天以上、near 前 2 到 3 天、eve 前一天、today 當天、gather 集合時間或開打前 1 小時（取早的）起、
+   past 當天時間過了卻沒有記錄、live 比賽中、over 當天已結束 */
+export type Stage = 'far' | 'near' | 'eve' | 'today' | 'gather' | 'past' | 'live' | 'over';
+export const stage = (g: Pick<Game, 'status' | 'date' | 'time' | 'meet' | 'mins'>, now = new Date()): { at: Stage; days: number } => {
+  const days = Math.round((day(g.date).getTime() - new Date(now).setHours(0, 0, 0, 0)) / 864e5), m = now.getHours() * 60 + now.getMinutes(), t = toM(g.time);
+  const at = g.status === 'live' ? 'live' : g.status === 'done' ? 'over' : days > 3 ? 'far' : days > 1 ? 'near' : days === 1 ? 'eve' : m > t + g.mins + 30 ? 'past' : m >= Math.min(t - 60, g.meet ? toM(g.meet) : t) ? 'gather' : 'today';
+  return { at, days };
+};
+/** 守位都排好了。人數不到 9 位時，每個人都有位置就算 */
+export const lined = (g: Pick<Game, 'roster'>) => g.roster.length > 0 && (!holes(g).length || g.roster.every(r => r.pos));
+/** 首頁最上面放哪一場：比賽中的、今天還沒打的、今天剛打完的，最後才是下一場 */
+export const front = (games: Game[], now = new Date()) => {
+  const t = iso(now), { up } = split(games, t); if (up[0] && (up[0].status === 'live' || (up[0].date === t && stage(up[0], now).at !== 'past'))) return up[0];
+  return games.filter(g => g.date === t && g.status === 'done').sort((a, b) => a.time < b.time ? 1 : -1)[0] ?? up[0];
+};
+/** 最後比分 [我們, 對手]。以聯盟公布的為準 */
+export const played = (g: Game): [number, number] | null => { const add = (a: number[]) => a.reduce((x, y) => x + (y || 0), 0); return g.lg && g.lg.us !== null && g.lg.them !== null ? [g.lg.us, g.lg.them] : g.live?.sum ? [add(g.live.sum.us), add(g.live.sum.them)] : null; };
 export const shareText = (g: Game, link: string) => `⚾ ${fmt(g.date)}${g.time} vs ${g.opp}\n📍 ${g.venue}${g.meet ? `\n🕘 ${g.meet} 集合` : ''}\n查看名單、幫忙記錄：${link}`;

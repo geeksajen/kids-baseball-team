@@ -3,3 +3,4 @@ dist
 *.log
 .firebase
 dist-e2e
+dist-demo

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { addTo, another, assign, entry, guest, holes, lastLineup, move, readChain, readNotice, split, weekend } from '../src/games';
+import { addTo, front, lined, played, stage, another, assign, entry, guest, holes, lastLineup, move, readChain, readNotice, split, weekend } from '../src/games';
 import { emptyPlayer, POS, type Entry, type Game, type Player } from '../src/model';
 
 const P = (id: string, name: string, no: string, x: Partial<Player> = {}) => ({ ...emptyPlayer, id, name, no, ...x }) as Player;
@@ -87,4 +87,17 @@ describe('沿用上一場', () => {
   });
   test('不看之後的、取消的、沒有名單的比賽，也不看自己', () => { const n = g('n', '2027-01-09', { roster: full }); expect(lastLineup(n, [n, g('z', '2027-02-01', { roster: full }), g('c', '2027-01-02', { status: 'cancel', roster: full }), g('e', '2027-01-03')], ps)).toBeNull(); });
   test('還沒排的守位', () => expect(holes({ roster: full })).toEqual(POS.filter(p => !['投手', '捕手', '一壘'].includes(p))));
+});
+
+describe('首頁依時間改變內容', () => {
+  const g = (x: object = {}) => ({ id: 'a', status: 'set', date: '2027-01-09', time: '10:30', meet: '09:45', mins: 90, roster: [], ...x }) as unknown as Game, at = (d: number, h = 8, m = 0, x: object = {}) => stage(g(x), new Date(2027, 0, d, h, m)).at;
+  test('前幾天', () => expect([5, 6, 7, 8].map(d => at(d, 23, 59))).toEqual(['far', 'near', 'near', 'eve']));
+  test('當天：開打前 1 小時或集合時間，取早的', () => { expect([at(9, 9, 29), at(9, 9, 30), at(9, 10, 40), at(9, 12, 30), at(9, 12, 31)]).toEqual(['today', 'gather', 'gather', 'gather', 'past']); expect([at(9, 8, 59, { meet: '09:00' }), at(9, 9, 0, { meet: '09:00' }), at(9, 9, 29, { meet: '' })]).toEqual(['today', 'gather', 'today']); });
+  test('比賽中和結束以狀態為準', () => expect([at(5, 8, 0, { status: 'live' }), at(9, 8, 0, { status: 'done' })]).toEqual(['live', 'over']));
+  test('同一天兩場：第一場結束後換第二場，都打完才顯示結果，隔天換下一場', () => {
+    const a = g({ status: 'done' }), b = g({ id: 'b', time: '14:00', meet: '' }), c = g({ id: 'c', date: '2027-01-16' }), T = (d: number, h: number) => new Date(2027, 0, d, h);
+    expect(front([a, b, c], T(9, 12))?.id).toBe('b'); expect(front([a, { ...b, status: 'done' }, c], T(9, 17))?.id).toBe('b'); expect(front([a, c], T(10, 8))?.id).toBe('c'); expect(front([], T(9, 8))).toBeUndefined();
+  });
+  test('守位排好了；人數不到 9 位時每人都有位置就算', () => { const r = (n: number, k = n) => ({ roster: Array.from({ length: n }, (_, i) => ({ ...guest(`人${i}`), pos: i < k ? POS[i] : '' })) }); expect([r(0), r(12, 9), r(12, 8), r(7), r(7, 6)].map(lined)).toEqual([false, true, false, true, false]); });
+  test('比分以聯盟公布的為準', () => { const live = { sum: { us: [1, 2], them: [0, 1] } }; expect(played(g({ live }))).toEqual([3, 1]); expect(played(g({ live, lg: { us: 4, them: 1 } }))).toEqual([4, 1]); expect(played(g())).toBeNull(); });
 });

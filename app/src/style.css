@@ -152,3 +152,14 @@ body.onlive .teambar,body.picking .teambar{display:none}
 @media(min-width:800px){.plan{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:start}.plan .turf{margin:24px 0 0;border-radius:14px;position:sticky;top:82px}}
 .bar2{position:fixed;inset:auto 0 60px;z-index:4;background:var(--bg);border-top:1px solid var(--line);padding-block:8px}.bar2 .in{display:flex;gap:8px}.bar2 button{flex:1;min-height:50px}@media(min-width:800px){.bar2 .in{justify-content:flex-end}.bar2 button{flex:0 1 280px}}
 body:has(.bar2){padding-bottom:160px}body:not(.picking):has(.bar2) #toast{bottom:142px}body.picking .bar2,body.picking .steps{display:none}
+/* 球隊首頁最上面：依離比賽多久改變內容 */
+.next h1{margin-top:6px;overflow-wrap:anywhere}.next .when{margin-top:10px;font-size:17px}.next .acts{margin-top:18px}.next .going{margin-top:14px;font-weight:700}.next.is-far .in{padding-block:18px}
+.next .meet{display:flex;align-items:baseline;gap:10px;margin-top:12px}.next .meet .num{font-size:58px;line-height:1}.next .meet b{font-size:22px}
+.next .place{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;margin-top:2px}.next .place a{color:#fff;min-height:44px;display:inline-flex;align-items:center}
+.next .ask{margin-top:10px;padding:10px 12px;border-radius:8px;background:#ffffff1f}
+.names{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding:0;list-style:none}.names li{border:1px solid #ffffff80;border-radius:6px;padding:2px 10px}.names .me{background:#ffd84d;border-color:#ffd84d;color:#17201a;font-weight:700}
+.fill{margin-top:8px}.fill .bar{height:8px;border-radius:4px;background:#ffffff33;overflow:hidden;margin-top:8px;max-width:420px}.fill i{display:block;height:100%;background:#ffd84d}
+.score{display:flex;align-items:center;gap:12px;margin-top:8px}.score p{text-align:center;font-size:14px;line-height:1.2}.score .num{font-size:60px;line-height:1.05}.score i{font-size:34px;font-style:normal;margin-bottom:18px}.score b{margin-left:8px}
+.now2{display:flex;align-items:center;gap:16px;margin-top:12px;border-top:1px solid #ffffff4d;padding-top:12px}.hero .now2 svg{width:84px;margin:0;flex:none}.now2 .who1{font-size:24px;font-weight:900;line-height:1.3}.now2 .outs{margin-left:auto;text-align:center;line-height:1.3}
+.last{list-style:none;padding:0;margin:12px 0 0}.next .last li{border-color:#ffffff33;padding-block:7px}
+.order{list-style:none;padding:0;margin:14px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:column;gap:0 18px}.order li{display:flex;gap:8px;align-items:baseline;border-color:#ffffff33;padding-block:7px}.order .dim{margin-left:auto;white-space:nowrap;font-size:14px}
