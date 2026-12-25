@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
-import { SITES } from './src/sites';
+import { SITES } from './src/sites.ts';
 
 /* 每支球隊的短網址各放一份 index.html，差別只有標題，這樣 LINE 預覽才會顯示隊名 */
 const teams = (): Plugin => {

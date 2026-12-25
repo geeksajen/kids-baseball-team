@@ -1,6 +1,7 @@
 import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { configured, started } from './firebase';
+import { FillPage } from './fill';
 import { GamePage, GamesPage } from './gamepages';
 import { Home, Move, OldRules, Setup } from './home';
 import { LivePage } from './livepage';
@@ -16,7 +17,7 @@ function MoreLink({ on, text }: { on: boolean; text: string }) {
   return <a href={to('more')} aria-current={on ? 'page' : undefined}><span>{text}{n > 0 && <span className="count" aria-label={`，${n} 筆待審核`}>{n}</span>}</span></a>;
 }
 function App() {
-  const s = useSession(), { tid, page } = useRoute(), [, kind, id = ''] = page.match(/^(game|live|player)-(.+)$/) ?? [], tab = kind === 'player' || page === 'players' ? 'players' : page === 'stats' ? 'stats' : /^more/.test(page) ? 'more' : 'games', inTeam = s.phase === 'in' && !!s.team;
+  const s = useSession(), { tid, page } = useRoute(), [, kind, id = ''] = page.match(/^(game|live|player)-(.+)$/) ?? [], tab = kind === 'player' || /^players/.test(page) ? 'players' : page === 'stats' ? 'stats' : /^more/.test(page) ? 'more' : 'games', inTeam = s.phase === 'in' && !!s.team;
   useEffect(() => { scrollTo(0, 0); }, [tid, page]);
   const nav = (p: string, t: string) => <a href={to(p)} aria-current={tab === p ? 'page' : undefined}>{t}</a>;
   return <Ctx.Provider value={s}><UiProvider>
@@ -24,7 +25,7 @@ function App() {
     <main key={tid}>{s.phase === 'loading' ? <p className="loading">讀取中…</p>
       : s.phase === 'old' ? <OldRules /> : s.phase === 'setup' ? <Setup /> : s.phase === 'move' ? <Move /> : !tid ? <Home />
       : !s.team ? <div className="in"><section><h2>找不到這支球隊</h2><p><a href={TOP}>看所有球隊</a></p></section></div>
-      : kind === 'player' ? <PlayerPage id={id} /> : kind === 'live' ? <LivePage key={id} id={id} /> : kind === 'game' ? <GamePage key={id} id={id} /> : tab === 'more' ? <MorePage sub={page.slice(5)} /> : tab === 'stats' ? <StatsPage /> : tab === 'players' ? <PlayersPage /> : <GamesPage />}</main>
+      : kind === 'player' ? <PlayerPage id={id} /> : kind === 'live' ? <LivePage key={id} id={id} /> : kind === 'game' ? <GamePage key={id} id={id} /> : tab === 'more' ? <MorePage sub={page.slice(5)} /> : tab === 'stats' ? <StatsPage /> : tab === 'players' ? (page === 'players-fill' && s.isStaff ? <FillPage /> : <PlayersPage />) : <GamesPage />}</main>
     {inTeam && <nav aria-label="主要頁面"><div className="in">{nav('games', '比賽')}{nav('players', '球員')}{nav('stats', '數據')}<MoreLink on={tab === 'more'} text={s.uid ? '更多' : '登入'} /></div></nav>}</UiProvider></Ctx.Provider>;
 }
 

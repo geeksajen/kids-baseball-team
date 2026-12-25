@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { db } from './firebase';
 import { about, emptyPlayer, findDup, POS, schoolOf, type Player, type PlayerForm } from './model';
+import { FillButton } from './fill';
 import { PasteSheet } from './importlist';
 import { GoogleButton } from './account';
 import * as ops from './ops';
@@ -72,7 +73,7 @@ export function PlayersPage() {
     <span><b>{p.name}</b> <Tags p={p} /><br /><span className="dim">{[about(p), p.pos.join('、')].filter(Boolean).join('，')}</span></span><span aria-hidden="true">›</span></button></li>;
   const part = (t: string, f: (p: Player) => boolean) => { const a = all.filter(f); return a.length > 0 && <section><h2>{t}（{a.length}）</h2><ul>{a.map(li)}</ul></section>; };
   const mine = all.filter(p => s.kids.includes(p.id));
-  return <div className="in"><section><h1>球員</h1><div className="row" style={{ marginTop: 14 }}>{s.isStaff ? <><button className="go" onClick={() => ui.open(<PasteSheet />)}>貼上名單匯入</button><button onClick={() => ui.open(<PlayerSheet />)}>新增球員</button></>
+  return <div className="in"><section><h1>球員</h1><div className="row" style={{ marginTop: 14 }}>{s.isStaff ? <><button className="go" onClick={() => ui.open(<PasteSheet />)}>貼上名單匯入</button><button onClick={() => ui.open(<PlayerSheet />)}>新增球員</button>{all.some(p => p.status === 'active') && <FillButton />}</>
     : all.length > 0 && <button className={mine.length ? '' : 'go'} onClick={() => ui.open(<ClaimSheet />)}>認領我的小孩</button>}</div>{!s.inTeam && <p className="dim" style={{ marginTop: 10 }}>公開畫面的名字遮住一個字。</p>}</section>
     {mine.length > 0 && <section><h2>我的小孩</h2><ul>{mine.map(li)}</ul></section>}
     {part('現役', p => p.status === 'active' && p.type === 'team')}{part('支援球員', p => p.status === 'active' && p.type === 'guest')}{part('離隊', p => p.status === 'left')}{part('已隱藏', p => p.status === 'hidden')}

@@ -161,3 +161,23 @@ export const front = (games: Game[], now = new Date()) => {
 /** 最後比分 [我們, 對手]。以聯盟公布的為準 */
 export const played = (g: Game): [number, number] | null => { const add = (a: number[]) => a.reduce((x, y) => x + (y || 0), 0); return g.lg && g.lg.us !== null && g.lg.them !== null ? [g.lg.us, g.lg.them] : g.live?.sum ? [add(g.live.sum.us), add(g.live.sum.them)] : null; };
 export const shareText = (g: Game, link: string) => `⚾ ${fmt(g.date)}${g.time} vs ${g.opp}\n📍 ${g.venue}${g.meet ? `\n🕘 ${g.meet} 集合` : ''}\n查看名單、幫忙記錄：${link}`;
+
+/** 從文字讀出每個人的背號，例如「7 王小宇」「李阿哲 12號」「1. 張大樹 #3」。1、2、3 的順序編號不會當成背號 */
+export const readNumbers = (txt: string, players: Player[]) => {
+  const H = String.raw`\p{Script=Han}`, clean = txt.normalize('NFKC').replace(/背號\s*[:：]?\s*/g, '#').replace(/#?(\d{1,3})\s*號/g, '#$1 ').replace(/#\s*#?/g, '#');
+  const parts = clean.split('\n').flatMap(l => l.split(/[,;]|(?<!(?:^|[、,;])\s*\d{1,3})、/)).flatMap(x => {
+    if ((x.match(new RegExp(`${H}{2,}`, 'gu')) ?? []).length < 2) return [x];
+    return x.split(/^\s*[#\d]/.test(x) ? new RegExp(String.raw`(?<![\d#])(?=#?\d{1,3}[^\d\p{Script=Han}]*${H})`, 'u') : new RegExp(String.raw`(?<=\d\)?\s+)(?=${H})`, 'u'));
+  }).map(x => x.trim()).filter(Boolean);
+  const rows = parts.map(raw => { const m = raw.match(/^(\d{1,3})(?!\d)\s*[.、):]?\s*(.*)$/); return { raw, lead: m?.[1] ?? '', rest: m ? m[2] : raw }; }), led = rows.filter(r => r.lead), seq = led.length > 1 && led.every((r, i) => +r.lead === i + 1);
+  const out = new Map<string, string>(), bad: string[] = []; let skipped = false;
+  for (const { raw, lead, rest } of rows) {
+    const no = raw.match(/#(\d{1,3})(?!\d)/)?.[1] ?? rest.match(/(?<!\d)\d{1,3}(?!\d)/)?.[0] ?? (seq ? '' : lead), text = plain(rest.replace(/#?\d+/g, ''));
+    if (!new RegExp(H, 'u').test(text)) { if (no) bad.push(`${raw}：沒有寫名字`); continue; }
+    const exact = players.filter(p => plain(p.name) === text), base = players.filter(p => bare(p.name) === text), part = players.filter(p => text.includes(bare(p.name))), hit = base.length > 1 ? base : exact.length ? exact : base.length ? base : part;
+    if (!no) { if (lead) skipped = true; else if (hit.length) bad.push(`${raw}：沒有背號`); continue; }
+    if (hit.length !== 1) bad.push(`${raw}：${hit.length ? `有 ${hit.length} 位可能是這個人` : '找不到這位球員'}`);
+    else if (out.has(hit[0].id) && out.get(hit[0].id) !== no) bad.push(`${raw}：前面已經寫了 ${out.get(hit[0].id)} 號`); else out.set(hit[0].id, no);
+  }
+  return { ok: [...out].map(([id, no]) => ({ id, no })), bad, seq: skipped && !out.size };
+};

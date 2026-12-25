@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { addTo, front, lined, played, stage, another, assign, entry, guest, holes, lastLineup, move, readChain, readNotice, split, weekend } from '../src/games';
+import { addTo, front, lined, played, readNumbers, stage, another, assign, entry, guest, holes, lastLineup, move, readChain, readNotice, split, weekend } from '../src/games';
 import { emptyPlayer, POS, type Entry, type Game, type Player } from '../src/model';
 
 const P = (id: string, name: string, no: string, x: Partial<Player> = {}) => ({ ...emptyPlayer, id, name, no, ...x }) as Player;
@@ -100,4 +100,14 @@ describe('首頁依時間改變內容', () => {
   });
   test('守位排好了；人數不到 9 位時每人都有位置就算', () => { const r = (n: number, k = n) => ({ roster: Array.from({ length: n }, (_, i) => ({ ...guest(`人${i}`), pos: i < k ? POS[i] : '' })) }); expect([r(0), r(12, 9), r(12, 8), r(7), r(7, 6)].map(lined)).toEqual([false, true, false, true, false]); });
   test('比分以聯盟公布的為準', () => { const live = { sum: { us: [1, 2], them: [0, 1] } }; expect(played(g({ live }))).toEqual([3, 1]); expect(played(g({ live, lg: { us: 4, them: 1 } }))).toEqual([4, 1]); expect(played(g())).toBeNull(); });
+});
+
+describe('貼上背號', () => {
+  const ps = [P('a', '王小宇', ''), P('b', '李阿哲', ''), P('c', '張大樹', ''), P('d', '陳小杰（大）', ''), P('e', '陳小杰（小）', '')], R = (t: string) => { const r = readNumbers(t, ps); return r.ok.map(x => x.id + x.no).join(' '); };
+  test.each([
+    ['7 王小宇\n12 李阿哲', 'a7 b12'], ['王小宇 7\n李阿哲 12', 'a7 b12'], ['王小宇 7號、李阿哲12號', 'a7 b12'], ['7號王小宇 12號李阿哲', 'a7 b12'], ['#7王小宇，＃１２李阿哲', 'a7 b12'], ['王小宇（7）\n李阿哲(12)', 'a7 b12'], ['7\t王小宇\n12\t李阿哲', 'a7 b12'],
+    ['1.王小宇 7\n2.李阿哲 12\n3.張大樹 3', 'a7 b12 c3'], ['1、王小宇 7、2、李阿哲 12', 'a7 b12'], ['1.王小宇 7 2.李阿哲 12', 'a7 b12'], ['1 王小宇 7\n2 李阿哲 1', 'a7 b1'], ['王小宇 7 李阿哲 12 張大樹 3', 'a7 b12 c3'], ['7.王小宇\n12.李阿哲', 'a7 b12'], ['王小宇 背號：7', 'a7'], ['王小宇 00', 'a00'], ['陳小杰（大）8', 'd8'], ['7 小隊長王小宇', 'a7'],
+  ])('%j', (t, want) => expect(R(t)).toBe(want));
+  test('只有順序編號時不當成背號', () => { expect(readNumbers('1.王小宇 2.李阿哲 3.張大樹', ps)).toMatchObject({ ok: [], seq: true }); expect(R('#1 王小宇\n#2 李阿哲')).toBe('a1 b2'); });
+  test('對不上的列出來，不亂猜', () => { const r = readNumbers('5 陳小杰\n8 林安安\n王小宇 7\n王小宇 9\n李阿哲', ps); expect(r.ok).toEqual([{ id: 'a', no: '7' }]); expect(r.bad).toEqual(['5 陳小杰：有 2 位可能是這個人', '8 林安安：找不到這位球員', '王小宇 9：前面已經寫了 7 號', '李阿哲：沒有背號']); });
 });
