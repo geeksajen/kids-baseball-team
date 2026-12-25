@@ -12,10 +12,19 @@ module.exports = async ({ ok, phone, shot, btn, nav, enter, wide, team }) => {
   ok('依名單順序加入，同名分得開', (await boss.locator('.lu b').allTextContents()).join() === '王小宇,李阿哲,張大樹,王小宇（小）,林安安', await boss.locator('.lu b').allTextContents());
   await paste('貼上名單', '1.王小宇 2.李阿哲 3.張大樹'); ok('之後只寫名字會再問是哪一位', (await tags())[0] === '同名，請確認'); await dlg.getByRole('radio', { name: '是王小宇（小）' }).check(); await dlg.getByRole('checkbox', { name: '移除這次沒有提到的 2 人' }).check(); await shot(boss, 'i-drop', false); await btn(boss, '加入名單').click(); await boss.waitForFunction(() => document.querySelectorAll('.lu').length === 3); ok('可移除沒提到的人', (await boss.locator('.lu b').allTextContents()).join() === '李阿哲,張大樹,王小宇（小）'); await boss.evaluate(() => scrollTo(0, 0)); await wide(boss, '比賽');
 
-  // 隊務把家庭連結給家長，家長改名字、補背號，之後貼本名還是對得上，名單也顯示背號
-  await nav(boss, '球員'); await boss.locator('li button').filter({ hasText: '李阿哲' }).click(); await btn(boss, '管理').click(); await btn(boss, '重發家庭連結').click(); await btn(boss, '重發').click(); const code = (await boss.getByLabel('連結和短碼').inputValue()).match(/短碼：(\w{8})/)[1]; await btn(boss, '關閉').click();
-  const mom = await phone(); await enter(mom, pass, '阿哲媽媽'); await nav(mom, '球員'); ok('家長不能匯入', await btn(mom, '貼上名單匯入').count() === 0); await btn(mom, '輸入家庭短碼').click(); await mom.getByLabel('短碼（8 碼）').fill(code); await btn(mom, '加入我的小孩').click(); await btn(mom, '修改資料').click(); await shot(mom, 'i-form', false);
+  // 家長自己認領、改名字、補背號，之後貼本名還是對得上，名單也顯示背號
+  const mom = await phone(), dad = await phone(); await enter(mom, pass, '阿哲媽媽'); await enter(dad, pass, '路人'); await nav(mom, '球員'); ok('家長不能匯入', await btn(mom, '貼上名單匯入').count() === 0); await shot(mom, 'c-list', false);
+  await btn(mom, '認領我的小孩').click(); await btn(mom, '認領').click(); await mom.getByText('請先點孩子的名字').waitFor(); await mom.locator('dialog').getByRole('radio', { name: '李阿哲' }).check(); await shot(mom, 'c-pick', false);
+  await nav(dad, '球員'); await dad.locator('li button').filter({ hasText: '李阿哲' }).click(); await btn(dad, '這是我的小孩').click(); await dad.getByRole('button', { name: '認領', exact: true }).waitFor();
+  await btn(mom, '認領').click(); await btn(mom, '修改資料').waitFor(); ok('家長兩步完成認領', true); await shot(mom, 'c-mine', false);
+  await btn(dad, '認領').click(); await dad.getByText('可能剛剛有別人認領了').waitFor(); await btn(dad, '取消').click(); await dad.getByText('已經有家長認領').waitFor(); ok('別人不能再認領', await btn(dad, '修改資料').count() === 0 && await btn(dad, '這是我的小孩').count() === 0); await wide(dad, '個人頁');
+  await btn(mom, '修改資料').click(); await shot(mom, 'i-form', false);
   await mom.getByLabel('名字', { exact: true }).fill('小哲'); await mom.getByLabel('背號', { exact: true }).fill('9'); await btn(mom, '儲存').click(); await mom.getByRole('heading', { name: '小哲' }).waitFor();
   await nav(boss, '比賽'); await btn(boss, '設定出賽名單').click(); await boss.locator('.lu').filter({ hasText: '#9' }).waitFor(); ok('補上背號後名單會顯示', true);
   await paste('貼上名單', '1.李阿哲'); ok('改名後貼本名仍對得上', (await tags()).join() === '已對上' && (await dlg.locator('li').textContent()).includes('小哲'));
+  await btn(boss, '取消').click();
+
+  // 認錯：自己取消，或隊務取消
+  await btn(mom, '認錯了，取消認領').click(); await btn(mom, '取消認領').click(); await btn(mom, '這是我的小孩').waitFor(); await btn(dad, '這是我的小孩').click(); await btn(dad, '認領').click(); await btn(dad, '修改資料').waitFor(); ok('自己取消後別人可以認領', true);
+  await nav(boss, '球員'); await boss.locator('li button').filter({ hasText: '小哲' }).click(); await btn(boss, '管理').click(); await btn(boss, '取消路人的認領').click(); await btn(boss, '取消認領').click(); await btn(dad, '修改資料').waitFor({ state: 'detached' }); await btn(dad, '這是我的小孩').waitFor(); ok('隊務可以取消認領', true);
 };

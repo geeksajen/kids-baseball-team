@@ -31,7 +31,7 @@ module.exports = async ({ url, ok, phone, shot, btn, nav, enter, wide, team }) =
   await nav(coach, '球員'); await coach.locator('li button').first().click(); await btn(coach, '確認是隊友').click(); await btn(coach, '管理').click(); await btn(coach, '重發家庭連結').click(); await btn(coach, '重發').click();
   const code2 = (await coach.getByLabel('連結和短碼').inputValue()).match(/短碼：(\w{8})/)[1]; await btn(coach, '關閉').click();
   await btn(dad, '修改資料').waitFor({ state: 'detached' }); ok('重發後舊手機立刻失效', code2 !== code);
-  await mom.getByText('孩子已經在名單上').waitFor(); await btn(mom, '輸入家庭短碼').click(); await mom.getByLabel('短碼（8 碼）').fill(code); await btn(mom, '加入我的小孩').click(); await mom.getByText('找不到這組短碼').waitFor();
+  await btn(mom, '認領我的小孩').waitFor(); await btn(mom, '輸入家庭短碼').click(); await mom.getByLabel('短碼（8 碼）').fill(code); await btn(mom, '加入我的小孩').click(); await mom.getByText('找不到這組短碼').waitFor();
   await mom.getByLabel('短碼（8 碼）').fill(code2); await btn(mom, '加入我的小孩').click(); await btn(mom, '修改資料').waitFor(); ok('新短碼可以找回', true);
 
   // 更換通行碼：重新開啟後要重新輸入，孩子還在

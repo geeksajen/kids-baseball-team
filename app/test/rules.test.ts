@@ -115,6 +115,33 @@ describe('球員與家庭連結', () => {
   });
 });
 
+describe('家長認領', () => {
+  const eve = { uid: 'eve', nick: '訪客' }, add = async () => { const g = goog('boss'), { id, code } = await ops.addPlayer(g, boss, { ...kid, isNew: false }, false); return { p: await read(g, id), code }; };
+  test('沒有人認領時可以直接認領並補資料，之後別人不能再認領或修改', async () => {
+    const { p, code } = await add(), db = anon('mom'); await assertFails(ops.editPlayer(db, mom, p, { ...p, no: '8' }));
+    const mine = await ops.adopt(db, mom, p); await assertSucceeds(ops.editPlayer(db, mom, p, { ...p, no: '8' }));
+    await assertFails(ops.adopt(anon('eve'), eve, p)); await assertFails(ops.editPlayer(anon('eve'), eve, await read(db, p.id), { ...p, no: '9' }));
+    await assertFails(setDoc(doc(anon('eve'), 'members/eve/kids', p.id), { code })); expect(await ops.claim(anon('eve'), 'eve', mine)).toBe(p.id);
+    await assertFails(deleteDoc(doc(anon('eve'), 'owners', p.id)));
+  });
+  test('外人、隱藏的球員、只寫一部分都不行', async () => {
+    const { p } = await add(), db = anon('mom'); await assertFails(ops.adopt(anon('out'), { uid: 'out', nick: 'x' }, p)); await assertFails(getDocs(collection(anon('out'), 'owners')));
+    await assertFails(ops.own(db, mom, p.id)); await assertFails(setDoc(doc(db, 'private', p.id), { hash: await sha256('AAAAAAAA') }));
+    await assertFails(addDoc(collection(db, 'log'), { uid: 'mom', nick: '小宇媽媽', at: serverTimestamp(), what: 'x', pid: p.id, before: null, after: null }));
+    await ops.editPlayer(goog('boss'), boss, p, { ...p, status: 'hidden' }); await assertFails(ops.adopt(db, mom, p));
+  });
+  test('隊務取消後原本的手機失效，可以重新認領；自己也能取消', async () => {
+    const { p } = await add(), db = anon('mom'); await ops.adopt(db, mom, p); await assertSucceeds(ops.reissue(goog('boss'), boss, p, true, '取消認領'));
+    await assertFails(ops.editPlayer(db, mom, p, { ...p, no: '8' })); await assertFails(ops.own(db, mom, p.id));
+    await assertSucceeds(ops.adopt(anon('eve'), eve, p)); await assertSucceeds(ops.disown(anon('eve'), 'eve', p.id)); await assertSucceeds(ops.adopt(db, mom, p));
+  });
+  test('自己登錄或用連結加入的，會補記認領；隊務自己也能認領', async () => {
+    const db = anon('mom'), { id } = await ops.addPlayer(db, mom, kid, true); await assertSucceeds(ops.own(db, mom, id)); await assertFails(ops.adopt(anon('eve'), eve, await read(db, id)));
+    const { p } = await add(); await assertSucceeds(ops.adopt(goog('boss'), boss, p));
+    await assertSucceeds(ops.deletePlayer(goog('boss'), boss, p, true)); expect((await getDoc(doc(db, 'owners', p.id))).exists()).toBe(false); expect((await getDocs(query(collection(goog('boss'), 'log'), where('pid', '==', p.id)))).size).toBe(0);
+  });
+});
+
 describe('修改紀錄', () => {
   test('沒有附紀錄就不能修改', async () => {
     const db = anon('mom'), { id } = await ops.addPlayer(db, mom, kid, true);

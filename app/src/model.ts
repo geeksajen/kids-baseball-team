@@ -8,6 +8,8 @@ export interface PlayerForm {
 }
 export interface PlayerData extends PlayerForm { at: Timestamp; upd: Timestamp; rev: string }
 export interface Player extends PlayerData { id: string }
+/** 認領這位球員的家長 */
+export interface Owner { uid: string; nick: string }
 export interface Team { name: string; mins: number; need: number }
 export interface Staff { name: string; role: 'admin' | 'staff'; title: string; status: 'active' | 'off' }
 export interface LogEntry {

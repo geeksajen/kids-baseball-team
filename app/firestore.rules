@@ -28,6 +28,11 @@ service cloud.firestore {
       return exists(doc('members/' + uid() + '/kids/' + pid))
         && codeOk(pid, get(doc('members/' + uid() + '/kids/' + pid)).data.code);
     }
+    // 還沒有人認領時，球隊裡的人可以直接認領，同一批寫入會換上新的家庭連結
+    function claiming(pid) {
+      return isMember() && !exists(doc('owners/' + pid)) && existsAfter(doc('owners/' + pid)) && getAfter(doc('owners/' + pid)).data.uid == uid()
+        && get(doc('players/' + pid)).data.status in ['active', 'left'];
+    }
     function nick() { return isStaff() ? get(doc('staff/' + uid())).data.name : get(doc('members/' + uid())).data.nick; }
     function text(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
     function newPlayer(pid) { return !exists(doc('players/' + pid)) && existsAfter(doc('players/' + pid)); }
@@ -58,6 +63,7 @@ service cloud.firestore {
     }
 
     match /public/v3 { allow get: if true; }
+    match /public/v4 { allow get: if true; }
 
     match /team/main {
       function ok(t) {
@@ -120,7 +126,7 @@ service cloud.firestore {
       allow get: if isIn();
       allow create: if isIn() && request.resource.data.keys().hasOnly(['pid'])
         && getAfter(doc('private/' + request.resource.data.pid)).data.hash == h
-        && (isStaff() || newPlayer(request.resource.data.pid));
+        && (isStaff() || newPlayer(request.resource.data.pid) || claiming(request.resource.data.pid));
       allow delete: if isStaff();
     }
 
@@ -128,8 +134,17 @@ service cloud.firestore {
       function ok(p) { return p.keys().hasOnly(['hash']) && p.hash.matches('^[0-9a-f]{64}$'); }
       allow get: if isStaff();
       allow create: if isIn() && ok(request.resource.data) && newPlayer(pid);
-      allow update: if isStaff() && ok(request.resource.data);
+      allow update: if ok(request.resource.data) && (isStaff() || claiming(pid));
       allow delete: if isAdmin();
+    }
+
+    // 哪些球員已經有家長認領。先到先得，不能蓋掉別人的；隊務可以取消
+    match /owners/{pid} {
+      allow get, list: if isIn();
+      allow create: if isIn() && request.resource.data.keys().hasOnly(['uid', 'nick', 'at']) && request.resource.data.uid == uid()
+        && request.resource.data.nick == nick() && request.resource.data.at == request.time
+        && codeOk(pid, getAfter(doc('members/' + uid() + '/kids/' + pid)).data.code);
+      allow delete: if isStaff() || (signed() && resource.data.uid == uid());
     }
 
     match /players/{pid} {
@@ -164,7 +179,8 @@ service cloud.firestore {
       allow create: if isIn() && request.resource.data.keys().hasOnly(['uid', 'nick', 'at', 'what', 'pid', 'gid', 'pids', 'before', 'after'])
         && request.resource.data.uid == uid() && request.resource.data.nick == nick()
         && request.resource.data.at == request.time && text(request.resource.data.what, 1, 60)
-        && (isStaff() || getAfter(doc('players/' + request.resource.data.pid)).data.rev == id);
+        && (isStaff() || getAfter(doc('players/' + request.resource.data.pid)).data.rev == id
+          || (request.resource.data.before == null && request.resource.data.after == null && claiming(request.resource.data.pid)));
       // 只有永久刪除球員時，才能清掉含有該球員資料的紀錄
       allow delete: if isAdmin() && ('gid' in resource.data ? purging(resource.data.pids) : !existsAfter(doc('players/' + resource.data.pid)));
       function purging(pids) {

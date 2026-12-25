@@ -3,8 +3,8 @@ import { collection, doc, onSnapshot, query, where, type DocumentData, type Quer
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { anonymous, auth, db } from './firebase';
 import { plan, preview, readSchedule, type Plan } from './league';
-import { byNo, sha256, type Game, type GameData, type League, type Player, type Schedule, type Staff, type Team } from './model';
-import { claim, editGame, finishPurge, join, syncLeague, type Who } from './ops';
+import { byNo, sha256, type Game, type GameData, type League, type Owner, type Player, type Schedule, type Staff, type Team } from './model';
+import { claim, editGame, finishPurge, join, own, syncLeague, type Who } from './ops';
 
 /* 這支手機記得的東西：進場資料，以及孩子的短碼（資料庫只有雜湊值，查不回來） */
 const load = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? '') as T; } catch { return d; } };
@@ -22,6 +22,8 @@ export interface Session {
   phase: Phase; user: User | null; google: boolean; staff: Staff | null; isStaff: boolean; isAdmin: boolean;
   member: { nick: string; pass: string } | null; who: Who; team: Team | null; players: Player[] | null; kids: string[];
   canEdit: (id: string) => boolean; games: Game[] | null; oldRules: boolean; oldLive: boolean; league: LeagueState;
+  /** 已經有人認領的球員。null 是讀取中，或主控台的規則還沒更新 */
+  owners: Record<string, Owner> | null;
 }
 /** old：主控台的規則還沒更新。url 是設定的網址，data 是最近一次抓到的賽程（網址不符時為 null） */
 export interface LeagueState { old: boolean; ready: boolean; url: string; conf: League | null; data: Schedule | null; feed: Schedule | null; gone: string[]; failed: boolean }
@@ -113,7 +115,7 @@ export function useSession(): Session {
   useEffect(() => { if (auto && stored) join(db, uid, stored.nick, stored.pass).catch(() => {}).finally(() => setTried(uid)); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [auto, uid]);
 
   const isStaff = !!staff, players = useList<Omit<Player, 'id'>>(on ? () => isStaff ? query(collection(db, 'players')) : query(collection(db, 'players'), where('status', 'in', ['active', 'left'])) : null, `players|${uid}|${on}|${isStaff}`) as Player[] | null;
-  const v2 = useDocData(on ? 'public/v2' : null, uid), oldRules = v2 === 'denied', v3 = useDocData(on ? 'public/v3' : null, uid), front = useAhead();
+  const v2 = useDocData(on ? 'public/v2' : null, uid), oldRules = v2 === 'denied', v3 = useDocData(on ? 'public/v3' : null, uid), v4 = useDocData(on ? 'public/v4' : null, uid), front = useAhead();
   const rawGames = useList<GameData>(on && v2 === null ? () => query(collection(db, 'games')) : null, `games|${uid}|${on}|${v2 === null}`) as Game[] | null;
   const isAdmin = staff?.role === 'admin', nick = staff?.name ?? '';
   useEffect(() => { if (isAdmin && v2 === null) finishPurge(db, { uid, nick }).catch(() => {}); }, [isAdmin, v2, uid, nick]);
@@ -129,7 +131,9 @@ export function useSession(): Session {
     // todo 已經代表全部內容
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [todo, sync.busy]);
-  const kids = useKids(uid, on);
+  const kids = useKids(uid, on), ownList = useList<Owner>(on && v4 === null ? () => query(collection(db, 'owners')) : null, `owners|${uid}|${on}|${v4 === null}`), owners = ownList && Object.fromEntries(ownList.map(o => [o.id, o]));
+  const mynick = staff?.name ?? member?.nick ?? '', lack = owners ? kids.filter(k => !owners[k]).join() : '';
+  useEffect(() => { if (lack && mynick) lack.split(',').forEach(k => own(db, { uid, nick: mynick }, k).catch(() => {})); }, [lack, uid, mynick]);
   useEffect(() => { // 換身分後把孩子帶過來
     if (on) for (const [pid, code] of Object.entries(codes.get())) claim(db, uid, code).then(x => { if (!x) codes.drop(pid); }).catch(() => {});
   }, [on, uid]);
@@ -138,7 +142,7 @@ export function useSession(): Session {
     : (auto || ((staff || member) && team === undefined)) ? 'loading' : 'gate';
   return {
     phase, user, google: isGoogle, staff, isStaff, isAdmin: staff?.role === 'admin', member, team: on ? team : null, kids,
-    who: { uid, nick: staff?.name ?? member?.nick ?? '' }, players: players && [...players].sort(byNo), canEdit: id => isStaff || kids.includes(id),
+    who: { uid, nick: mynick }, owners, players: players && [...players].sort(byNo), canEdit: id => isStaff || kids.includes(id),
     games: oldRules ? [] : shown && (isStaff ? shown : preview(shown, p)), oldRules, oldLive: v3 === 'denied',
     league: { old: link === 'denied', ready: link !== undefined && (link === 'denied' || conf !== undefined), url, conf: lconf, data, feed, gone: p.gone, failed: sync.failed && !!todo },
   };

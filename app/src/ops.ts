@@ -48,23 +48,40 @@ export const claim = async (db: Firestore, uid: string, code: string) => {
   await setDoc(doc(db, 'members', uid, 'kids', pid), { code });
   return pid;
 };
+/** 家長直接認領還沒有人認領的球員。同時換上新的家庭連結，之後可以轉給另一位家長 */
+export const adopt = async (db: Firestore, w: Who, p: Player) => {
+  const code = newCode(), hash = await sha256(code), b = writeBatch(db);
+  b.set(doc(db, 'private', p.id), { hash });
+  b.set(doc(db, 'links', hash), { pid: p.id });
+  b.set(doc(db, 'members', w.uid, 'kids', p.id), { code });
+  b.set(doc(db, 'owners', p.id), { uid: w.uid, nick: w.nick, at: serverTimestamp() });
+  b.set(doc(collection(db, 'log')), { uid: w.uid, nick: w.nick, at: serverTimestamp(), what: `認領 ${p.name}`, pid: p.id, before: null, after: null });
+  await b.commit();
+  return code;
+};
+/** 用家庭連結加入或自己登錄的家長，也補記為已認領 */
+export const own = (db: Firestore, w: Who, pid: string) => setDoc(doc(db, 'owners', pid), { uid: w.uid, nick: w.nick, at: serverTimestamp() });
+export const disown = async (db: Firestore, uid: string, pid: string) => { const b = writeBatch(db); b.delete(doc(db, 'owners', pid)); b.delete(doc(db, 'members', uid, 'kids', pid)); await b.commit(); };
 export const unclaim = (db: Firestore, uid: string, pid: string) => deleteDoc(doc(db, 'members', uid, 'kids', pid));
-export const reissue = async (db: Firestore, w: Who, p: Player) => {
+/** 換一組新的家庭連結，舊的全部失效。owned：同時取消目前的認領 */
+export const reissue = async (db: Firestore, w: Who, p: Player, owned = false, what = `重發 ${p.name} 的家庭連結`) => {
   const old = await getDoc(doc(db, 'private', p.id)), code = newCode(), hash = await sha256(code), b = writeBatch(db);
   b.set(doc(db, 'private', p.id), { hash });
   b.set(doc(db, 'links', hash), { pid: p.id });
   if (old.exists()) b.delete(doc(db, 'links', old.data().hash));
-  b.set(doc(collection(db, 'log')), { uid: w.uid, nick: w.nick, at: serverTimestamp(), what: `重發 ${p.name} 的家庭連結`, pid: p.id, before: null, after: null });
+  if (owned) b.delete(doc(db, 'owners', p.id));
+  b.set(doc(collection(db, 'log')), { uid: w.uid, nick: w.nick, at: serverTimestamp(), what, pid: p.id, before: null, after: null });
   await b.commit();
   return code;
 };
 /** 永久刪除：連同過去名單、接龍稱呼和修改紀錄裡的個人資料一起清除 */
-export const deletePlayer = async (db: Firestore, w: Who, p: Player) => {
+export const deletePlayer = async (db: Firestore, w: Who, p: Player, owned = false) => {
   const old = await getDoc(doc(db, 'private', p.id));
   const b = writeBatch(db);
   b.delete(doc(db, 'players', p.id));
   b.delete(doc(db, 'private', p.id));
   if (old.exists()) b.delete(doc(db, 'links', old.data().hash));
+  if (owned) b.delete(doc(db, 'owners', p.id));
   b.set(doc(db, 'purge', w.uid), { pid: p.id });
   await b.commit();
   await finishPurge(db, w);
