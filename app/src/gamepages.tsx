@@ -86,6 +86,15 @@ function CancelSheet({ g }: { g: Game }) {
   const ui = useUi(), edit = useChange();
   return <Sheet title={`取消對 ${g.opp} 的比賽？`} go="取消比賽" red act={() => { edit(g, { status: 'cancel' }, '取消比賽'); ui.close(); }}><p>{g.live ? '已經記錄的內容會保留，但不計入球隊數據。之後可以恢復，接著記錄。' : '名單會保留，之後可以恢復。'}</p></Sheet>;
 }
+function DropSheet({ g }: { g: Game }) {
+  const s = useS(), ui = useUi();
+  return <Sheet title={`刪除對 ${g.opp} 的比賽？`} go="刪除比賽" red act={() => {
+    // 不等伺服器回應，沒有訊號時也能刪；失敗時比賽會自動回到列表
+    const { before, done } = ops.dropGame(db, s.who, g); ui.close(); if (location.hash.endsWith(`/game-${g.id}`)) go('games');
+    done.catch(e => { console.warn(e); ui.toast('沒有刪除成功，比賽還在。如果網站剛更新，請管理員先發布新的安全規則'); });
+    setTimeout(() => ui.toast('已刪除比賽', () => { ops.undropGame(db, s.who, g.id, before).catch(e => ui.toast(say(e))); }), 80); // 換頁會清掉「復原」，等換完再顯示
+  }}><p>{fmt(g.date)} {g.time}，{g.venue}</p><p style={{ marginTop: 8 }}>{g.live ? <b>這場已經有比賽記錄，刪除後會從球隊和球員數據中扣掉。</b> : '名單和守位會一起刪除。'}刪錯了可以到「更多」的「修改紀錄」還原。</p></Sheet>;
+}
 
 /* ---------- 名單：勾選、貼接龍、學長 ---------- */
 const label = (p: Player) => `${p.no ? `#${p.no} ` : ''}${p.name}${p.type === 'guest' ? '（支援）' : ''}`;
@@ -191,7 +200,7 @@ export function GamesPage() {
   const s = useS(), ui = useUi();
   if (!s.games || !s.players) return <p className="loading">讀取中…</p>;
   const { up, old } = split(s.games), next = front(s.games);
-  const li = (g: Game) => <li key={g.id}><button className="item" onClick={() => { go(`game-${g.id}`); }}><span className="num">{fmt(g.date).split('（')[0]}<br />（{fmt(g.date).split('（')[1]}</span><span><b>對 {g.opp}</b>{(result(g) || ours(g)) && <> <span className="num">{result(g) || ours(g)}</span></>}<br /><span className="dim">{g.time}，{g.venue}{g.roster.length > 0 && `，${g.roster.length} 人`}</span>{s.isStaff && s.league.gone.includes(g.id) && <><br /><span className="tag warn">聯盟賽程已沒有這場</span></>}</span><span><Badge g={g} /></span></button></li>;
+  const li = (g: Game) => <li key={g.id} className={s.isStaff && ops.canDrop(g) ? 'own' : ''}><button className="item" onClick={() => { go(`game-${g.id}`); }}><span className="num">{fmt(g.date).split('（')[0]}<br />（{fmt(g.date).split('（')[1]}</span><span><b>對 {g.opp}</b>{(result(g) || ours(g)) && <> <span className="num">{result(g) || ours(g)}</span></>}<br /><span className="dim">{g.time}，{g.venue}{g.roster.length > 0 && `，${g.roster.length} 人`}</span>{s.isStaff && s.league.gone.includes(g.id) && <><br /><span className="tag warn">聯盟賽程已沒有這場</span></>}</span><span><Badge g={g} /></span></button>{s.isStaff && ops.canDrop(g) && <button className="bin" aria-label={`刪除 ${fmt(g.date)} 對 ${g.opp}`} onClick={() => ui.open(<DropSheet g={g} />)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}</li>;
   return <>{next ? <NextGame g={next} /> : <div className="hero"><div className="in"><div><h1>還沒有下一場比賽</h1><p style={{ marginTop: 8 }}>{s.isStaff ? '教練公告後，在這裡建立比賽。' : '等隊務建立後就會出現在這裡。'}</p></div></div></div>}
     <div className="in"><section><div className="row sp"><h2>接下來的比賽</h2>{s.isStaff && <button className="go" onClick={() => ui.open(<GameSheet />)}>建立比賽</button>}</div><LeagueNote /><ul>{up.map(li)}{!up.length && <li className="dim">目前沒有</li>}</ul></section>
       {old.length > 0 && <section><h2>過去和取消的比賽</h2><ul>{old.map(li)}</ul></section>}</div></>;
@@ -211,7 +220,7 @@ function MenuSheet({ g }: { g: Game }) {
   return <Sheet title={`對 ${g.opp}`}><div className="menu">
     {set && <><button type="button" onClick={() => ui.open(<GameSheet g={g} />)}>修改比賽資訊</button><button type="button" onClick={() => ui.open(<PostponeSheet g={g} />)}>延期</button></>}
     {g.status === 'set' && <button type="button" onClick={() => { edit(g, { status: 'done' }, '比賽結束'); ui.close(); }}>不記錄，標示結束</button>}
-    <button type="button" className="red" onClick={() => ui.open(<CancelSheet g={g} />)}>取消比賽</button></div></Sheet>;
+    <button type="button" className="red" onClick={() => ui.open(<CancelSheet g={g} />)}>取消比賽</button>{ops.canDrop(g) && <button type="button" className="red" onClick={() => ui.open(<DropSheet g={g} />)}>刪除比賽</button>}</div></Sheet>;
 }
 const Menu = ({ g }: { g: Game }) => { const ui = useUi(); return <button className="ghost dots3" aria-label="更多操作" onClick={() => ui.open(<MenuSheet g={g} />)}>⋯</button>; };
 export function ShareButton({ g, className }: { g: Game; className?: string }) {

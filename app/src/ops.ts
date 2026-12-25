@@ -103,6 +103,19 @@ export const editGame = (db: Firestore, w: Who, old: Game, x: Partial<GameData>,
   b.set(l, { uid: w.uid, nick: w.nick, at: serverTimestamp(), what: `${what}（對 ${data.opp}）`, gid: old.id, pids: [...new Set([...old.pids, ...data.pids])], before: stored(old), after: data });
   return { game: { id: old.id, ...data } as Game, done: b.commit() };
 };
+/** 自己建立的比賽才能刪除。逐筆記錄（ev）留著，還原後就會接回來 */
+export const canDrop = (g: Game) => !g.lg && g.status !== 'live';
+export const dropGame = (db: Firestore, w: Who, g: Game) => {
+  const b = writeBatch(db), before = stored(g);
+  b.delete(D(db, w, 'games', g.id));
+  b.set(D(db, w, 'log', `del_${g.rev}`), { uid: w.uid, nick: w.nick, at: serverTimestamp(), what: `刪除比賽（對 ${g.opp}）`, gid: g.id, pids: g.pids, before, after: null });
+  return { before, done: b.commit() };
+};
+export const undropGame = (db: Firestore, w: Who, id: string, old: GameData) => {
+  const l = doc(C(db, w, 'log')), b = writeBatch(db), data = { ...old, rev: l.id };
+  b.set(D(db, w, 'games', id), data); b.set(l, { uid: w.uid, nick: w.nick, at: serverTimestamp(), what: `還原刪除的比賽（對 ${old.opp}）`, gid: id, pids: old.pids, before: null, after: data });
+  return b.commit();
+};
 /* ---------- 比賽中的記錄 ---------- */
 let clock = 0;
 /** 新增一筆紀錄。離線時先存在手機，連上網後依序補傳 */

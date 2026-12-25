@@ -170,7 +170,13 @@ service cloud.firestore {
         allow get, list: if true;
         allow create: if isStaff(tid) && ok(request.resource.data) && logged(null);
         allow update: if isStaff(tid) && ok(request.resource.data) && request.resource.data.at == resource.data.at && logged(resource.data);
-        // 比賽不能刪除，只能取消
+        // 只能刪除自己建立的比賽。聯盟同步的（有 lg）和進行中的不能刪；要同時留下一筆內容相符的紀錄，刪錯才能還原
+        function kept() {
+          let id = 'teams/' + tid + '/log/del_' + resource.data.rev;
+          let l = getAfter(doc(id)).data;
+          return !exists(doc(id)) && l.uid == uid() && l.gid == gid && l.before == resource.data && l.after == null && l.pids.hasAll(resource.data.pids);
+        }
+        allow delete: if isStaff(tid) && !('lg' in resource.data) && resource.data.status != 'live' && kept();
 
         // 比賽中的記錄：教練、隊務和審核通過的家長能新增，寫入後任何人都不能改或刪，更正也是新增一筆。
         // 結束後仍可寫入，離線的手機才能把記錄補傳上來。內容公開，所以稱呼也是遮住的

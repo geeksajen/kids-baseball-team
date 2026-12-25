@@ -55,7 +55,9 @@ function Logs() {
   }, []);
   const back = async (e: LogEntry) => {
     if (e.gid) {
-      const g = s.games?.find(x => x.id === e.gid); if (!g) return ui.toast('找不到這場比賽'); if (g.live) return ui.toast('比賽已經開始記錄，不能從這裡還原');
+      const g = s.games?.find(x => x.id === e.gid), drop = e.after === null;
+      if (drop && g) return ui.toast('這場比賽已經還原過了'); if (drop) { await ops.undropGame(db, s.who, e.gid, e.before as GameData); return ui.toast('比賽已還原'); }
+      if (!g) return ui.toast('這場比賽已經刪除，請先還原「刪除比賽」那一筆'); if (g.live) return ui.toast('比賽已經開始記錄，不能從這裡還原');
       const { id: _, ...old } = e.before as Game; change(s.who, g, old as GameData, `還原：${e.what.replace(/^(還原：)+/, '').replace(/（對 .*$/, '')}`, x => ui.toast(say(x)));
       return ui.toast('已還原成修改前的資料');
     }

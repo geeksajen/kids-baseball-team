@@ -69,4 +69,11 @@ module.exports = async ({ url, ok, phone, shot, btn, nav, more, step, menu, wide
   // 下一場沿用上一場的陣容：不帶學長和已刪除的人
   await nav(boss, '比賽'); await btn(boss, '建立比賽').first().click(); await boss.getByText('有教練公告？').click(); await boss.getByLabel('貼上教練公告').fill('1/2 9:30 vs 黑熊隊 在社區棒球場'); await btn(boss, '帶入欄位').click(); await btn(boss, '建立比賽').last().click(); await btn(boss, '沿用上一場名單').waitFor(); await shot(boss, 'g-last'); await btn(boss, '沿用上一場名單').click(); await have(7); await step(boss, 2);
   ok('沿用上一場，連守位和棒次', (await list()).join() === want.filter(n => n !== '小宇' && !n.startsWith('支援')).join() && !(await pos()).includes('未排守位'), [await list(), await pos()]); await wide(boss, '守位'); await boss.setViewportSize({ width: 1280, height: 800 }); await shot(boss, 'g-pc', false);
+
+  // 刪除自己建立的比賽：列表直接刪、馬上復原、再從修改紀錄還原
+  await boss.setViewportSize({ width: 375, height: 667 }); await nav(boss, '比賽'); const bin = boss.getByRole('button', { name: /^刪除 .*黑熊隊$/ }), row2 = mom.locator('li button.item').filter({ hasText: '黑熊隊' }), gone = () => row2.waitFor({ state: 'detached' });
+  await nav(mom, '比賽'); await row2.waitFor(); ok('沒登入看不到刪除', await mom.locator('.bin').count() === 0); await bin.waitFor(); await shot(boss, 'g-list'); await wide(boss, '比賽列表');
+  await bin.click(); await shot(boss, 'g-drop', false); await btn(boss, '刪除比賽').click(); await gone(); await btn(boss, '復原').click(); await row2.waitFor(); ok('刪除後馬上復原', true);
+  await boss.locator('li button.item').filter({ hasText: '黑熊隊' }).click(); await menu(boss, '刪除比賽'); await boss.getByRole('heading', { name: '刪除對' }).waitFor(); await btn(boss, '刪除比賽').click(); await gone(); await boss.getByRole('heading', { name: '接下來的比賽' }).waitFor(); ok('從比賽頁刪除會回到列表', true);
+  await more(boss, '修改紀錄'); await boss.locator('.logs li').filter({ hasText: '刪除比賽（對 黑熊隊）' }).first().getByRole('button', { name: '還原' }).click(); await row2.waitFor(); await row2.click(); await mom.waitForFunction(() => document.querySelectorAll('.lu').length === 7); ok('從修改紀錄還原，名單還在', true);
 };

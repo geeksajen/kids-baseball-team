@@ -98,6 +98,18 @@ describe('比賽與出賽名單', () => {
     await assertFails(getDoc(doc(m, 'teams', tid, 'aliases/main')));
     await assertFails(ops.learnAlias(m, mom, { x: ['y'] }));
   });
+  test('自己建立的比賽能刪除和還原；聯盟同步的、進行中的、家長都不行；一定要留紀錄', async () => {
+    const pid = await add(); await kidOf('mom', pid); const { g, id } = await make(), L = (rev: string) => doc(g, 'teams', tid, 'log', `del_${rev}`);
+    await ops.editGame(g, boss, await game(g, id), { roster: [entry(await read(g, pid)), guest('支援學長 A')] }, '名單').done; const old = await game(g, id);
+    await assertFails(ops.dropGame(goog('mom'), mom, old).done); await assertFails(deleteDoc(doc(g, 'teams', tid, 'games', id)));
+    await assertFails(ops.dropGame(g, boss, { ...old, note: '和資料庫不同' }).done);
+    const shown = { ...old, roster: old.roster.map(r => r.pid ? { ...r, name: '王小宇', was: r.name } : r) }, d = ops.dropGame(g, boss, shown); await assertSucceeds(d.done);
+    expect((await getDoc(doc(g, 'teams', tid, 'games', id))).exists()).toBe(false); expect(JSON.stringify((await getDoc(L(old.rev))).data())).not.toContain('王小宇');
+    await assertFails(ops.undropGame(goog('mom'), mom, id, d.before)); await assertSucceeds(ops.undropGame(g, boss, id, d.before));
+    const back = await game(g, id); expect({ ...back, rev: '' }).toEqual({ ...old, rev: '' }); await assertSucceeds(ops.dropGame(g, boss, back).done); await ops.undropGame(g, boss, id, d.before);
+    const live = ops.editGame(g, boss, await game(g, id), { status: 'live', live: { first: true, all: false, t0: 1, end: null, order: [], pos: {} } }, '開始'); await live.done; await assertFails(ops.dropGame(g, boss, await game(g, id)).done);
+    await ops.editGame(g, boss, await game(g, id), { status: 'cancel', lg: { season: 's', no: '1', date: FORM.date, time: FORM.time, venue: 'x', opp: 'y', us: null, them: null } }, '連結').done; await assertFails(ops.dropGame(g, boss, await game(g, id)).done);
+  });
   test('連續快速修改都會存到，紀錄可以還原', async () => {
     const { g, id } = await make(); let cur = await game(g, id); const all: Promise<void>[] = [];
     for (let i = 0; i < 9; i++) { const r = ops.editGame(g, boss, cur, { roster: addTo(cur.roster, [guest(`學長${i}`)]) }, '加入'); cur = r.game; all.push(r.done); }

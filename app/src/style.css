@@ -163,3 +163,5 @@ body:has(.bar2){padding-bottom:160px}body:not(.picking):has(.bar2) #toast{bottom
 .now2{display:flex;align-items:center;gap:16px;margin-top:12px;border-top:1px solid #ffffff4d;padding-top:12px}.hero .now2 svg{width:84px;margin:0;flex:none}.now2 .who1{font-size:24px;font-weight:900;line-height:1.3}.now2 .outs{margin-left:auto;text-align:center;line-height:1.3}
 .last{list-style:none;padding:0;margin:12px 0 0}.next .last li{border-color:#ffffff33;padding-block:7px}
 .order{list-style:none;padding:0;margin:14px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:column;gap:0 18px}.order li{display:flex;gap:8px;align-items:baseline;border-color:#ffffff33;padding-block:7px}.order .dim{margin-left:auto;white-space:nowrap;font-size:14px}
+.own{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center}li>button.bin{width:44px;padding:0;border-color:transparent;background:transparent;color:var(--dim);display:grid;place-items:center}.bin svg{width:22px}
+li>button.item>span:last-child:not(:first-child){max-width:112px;text-align:right;line-height:1.8}
