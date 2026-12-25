@@ -1,5 +1,5 @@
 import { collection, onSnapshot, query } from 'firebase/firestore';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointer } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointer, type ReactNode } from 'react';
 import { db } from './firebase';
 import { at, DH } from './games';
 import { FieldMap, Radio, Tray, useChangeGame, useNo } from './gamepages';
@@ -72,7 +72,7 @@ function FixSheet({ g, L, e }: { g: Game; L: LiveView; e: P.Item }) {
     <div className="chips">{(Object.keys(P.RES) as P.Res[]).map(k => <Radio key={k} name="fx" v={k} on={k === res} set={setRes}>{P.RES[k][0]}</Radio>)}</div>
     <fieldset><legend>打點</legend><div className="chips">{[0, 1, 2, 3, 4].map(n => <Radio key={n} name="fr" v={n} on={n === rbi} set={setRbi}>{String(n)}</Radio>)}</div></fieldset></Sheet>;
 }
-export function BoxView({ g, L }: { g: Game; L: LiveView }) {
+export function BoxView({ g, L, top }: { g: Game; L: LiveView; top?: ReactNode }) {
   const s = useS(), ui = useUi(), edit = useChangeGame(), rec = useRecord(g, L), [more, setMore] = useState(false), { p } = L, name = (id?: string) => man(g, id).name;
   // 結束後又有補傳或更正時，隊務一打開就更新總結
   const now = g.status === 'done' && s.isStaff && L.server && !L.pend ? canon(P.summary(p, g.roster)) : '', stale = !!now && now !== canon(g.live?.sum), tried = useRef('');
@@ -80,7 +80,7 @@ export function BoxView({ g, L }: { g: Game; L: LiveView }) {
   const bats = [...new Set([...p.order, ...p.log.filter(e => e.k === 'ab').map(e => e.rid)])], pits = [...new Set(p.log.filter(e => e.rid && ['p', 'ra', 'po', 'count'].includes(e.k)).map(e => e.rid))], miss = P.sum(p.us) - p.log.reduce((a, e) => a + e.runs.length, 0);
   const rows = p.log.filter(e => !(e.k === 'p' && !e.end) && e.k !== 'fix').reverse(), td = (a: (string | number)[]) => a.map((x, i) => <td key={i} className="num">{x}</td>), head = (a: string[]) => <thead><tr><th>球員</th>{a.map(x => <th key={x}>{x}</th>)}</tr></thead>;
   return <>{L.asks.length > 0 && <section><h2>更正建議</h2><ul>{L.asks.map(a => { const t = p.log.find(l => l.id === a.x.t)!; return <li key={a.id} className="row sp"><span><b>{name(t.rid)}</b>：{P.RES[t.res!][0]} 改成 {P.RES[a.x.res as P.Res]?.[0]}，打點 {String(a.x.rbi)}<br /><span className="dim">{a.nick} 建議</span></span>{s.isStaff && <span className="row"><button className="go" onClick={() => rec('fix', { t: t.id, res: a.x.res, rbi: a.x.rbi, ask: a.id }, '已採用')}>採用</button><button onClick={() => rec('no', { t: a.id }, '已略過')}>不用</button></span>}</li>; })}</ul></section>}
-    <section><h2>各局比分</h2><Innings g={g} p={p} />{miss !== 0 && <p className="note">有 {Math.abs(miss)} 分和球員的得分記錄對不上，請檢查。</p>}</section>
+    <section><h2>各局比分</h2><Innings g={g} p={p} />{miss !== 0 && <p className="note">有 {Math.abs(miss)} 分和球員的得分記錄對不上，請檢查。</p>}</section>{top}
     <section><h2>打擊</h2><table>{head(['打數', '安打', '打點', '得分', '保送', '三振', '盜壘'])}<tbody>{bats.map(id => { const x = P.tally(p, id); return <tr key={id}><td>{name(id)}</td>{td([x.ab ?? 0, x.h ?? 0, x.rbi ?? 0, x.r ?? 0, (x.bb ?? 0) + (x.hp ?? 0), x.k ?? 0, x.sb ?? 0])}</tr>; })}</tbody></table><p className="dim" style={{ marginTop: 6 }}>保送包含觸身球。「待確認」的打席先不計入打數。</p></section>
     <section><h2>投手</h2><table>{head(['局數', '球數', '好球', '三振', '保送', '安打', '失分'])}<tbody>{pits.map(id => { const x = P.tally(p, id); return <tr key={id}><td>{name(id)}</td>{td([P.ip(x.po), x.pn ?? 0, x.pn ? `${Math.round((x.ps ?? 0) / x.pn * 100)}%` : '–', x.pk ?? 0, x.pbb ?? 0, x.ph ?? 0, x.pr ?? 0])}</tr>; })}{!pits.length && <tr><td colSpan={8}>還沒有投球記錄</td></tr>}</tbody></table></section>
     <section><h2>逐筆記錄</h2>{s.inTeam && <p className="dim">點打席可以更正結果，例如安打改成失誤。</p>}<ul className="plays">{(more ? rows : rows.slice(0, 12)).map(e => <li key={e.id} className="row sp"><span>{e.i} 局　{P.text(e, name)}<br /><span className="dim">{e.nick} 記錄</span></span>{e.k === 'ab' && s.inTeam && <button onClick={() => ui.open(<FixSheet g={g} L={L} e={e} />)}>{e.res === 'Q' ? '待確認' : '更正'}</button>}</li>)}{!rows.length && <li className="dim">還沒有記錄</li>}</ul>{!more && rows.length > 12 && <button onClick={() => setMore(true)}>看全部 {rows.length} 筆</button>}</section>
@@ -91,7 +91,7 @@ export function BoxView({ g, L }: { g: Game; L: LiveView }) {
 const press = (f: () => void) => ({ role: 'button', tabIndex: 0, onClick: f, onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); f(); } } });
 function Bases({ g, p, runner, pinch }: { g: Game; p: P.Play; runner: (b: number) => void; pinch: () => void }) {
   const XY = [[262, 80], [172, 28], [82, 80]], b = man(g, P.batter(p)), t = P.tally(p, b.id), n = [...b.name].slice(0, 6).join(''), big = [...n].length > 4 ? 17 : 26, k = p.n % p.order.length + 1, gap = b.no ? b.no.length * 17 + 12 : 0, x0 = 172 - ([...n].length * big + gap) / 2;
-  return <svg viewBox="0 0 344 218" role="group" aria-label="壘包與打者"><path d="M172 136 268 80 172 22 76 80Z" fill="#c4683c" stroke="#fff" strokeWidth="2" /><path d="M172 112 228 80 172 46 116 80Z" fill="#3c8f55" /><circle cx="172" cy="146" r="34" fill="#c4683c" /><path d="M163 124h18v8l-9 8-9-8z" fill="#fff" />
+  return <svg viewBox="0 8 344 210" role="group" aria-label="壘包與打者"><path d="M172 136 268 80 172 22 76 80Z" fill="#c4683c" stroke="#fff" strokeWidth="2" /><path d="M172 112 228 80 172 46 116 80Z" fill="#3c8f55" /><circle cx="172" cy="146" r="34" fill="#c4683c" /><path d="M163 124h18v8l-9 8-9-8z" fill="#fff" />
     {XY.map(([x, y], i) => { const m = p.b[i] ? man(g, p.b[i]!) : null; return m ? <g key={i} className="spot" {...press(() => runner(i + 1))} aria-label={`${P.BASE[i + 1]}跑者${m.name}`}><rect className="hit" x={x - 44} y={y - 28} width="88" height="56" fill="transparent" /><rect x={x - 38} y={y - 17} width="76" height="34" rx="17" fill="#ffd84d" /><text x={x} y={y + 6} textAnchor="middle" fontSize="16" fontWeight="700" fill="#17201a">{nm(m.name, 4)}</text></g> : <path key={i} d={`M${x} ${y - 11}l11 11-11 11-11-11z`} fill="#fff" />; })}
     <g {...(p.all ? { role: 'img' } : { className: 'spot', ...press(pinch) })} aria-label={`現在打擊：第 ${k} 棒${b.name}${p.all ? '' : '，點一下換代打'}`}><rect className="hit" x="82" y="144" width="180" height="52" rx="12" fill="#fff" stroke="#17201a" strokeWidth="2" />{b.no && <text x={x0} y="180" fontSize="28" className="num" fill="#a8431a">{b.no}</text>}<text x={x0 + gap} y={big > 20 ? 179 : 177} fontSize={big} fontWeight="900" fill="#17201a">{n}</text></g>
     <text x="172" y="214" textAnchor="middle" fontSize="14" fill="#fff">第 {k} 棒，今天 {t.ab ?? 0} 打數 {t.h ?? 0} 安打</text>
@@ -202,7 +202,7 @@ function Board({ g, L }: { g: Game; L: LiveView }) {
   const ab = (res: P.Res, d: P.Dest) => { const n = d.filter(v => v === 4).length; return rec('ab', { rid: P.batter(p), res, d }, `${name(P.batter(p))} ${P.RES[res][0]}${n ? `，得 ${n} 分` : ''}`); };
   const hit = (res: P.Res) => { if (p.b.some(Boolean) && !['HR', 'K', 'BB', 'HP'].includes(res)) { setPend({ res, k }); scrollTo(0, 0); } else ab(res, P.guess(p, res)); };
   const last = L.ok.at(-1), lastText = last ? P.evText(last, id => man(g, id).name) : '', mayUndo = !!last && (s.isStaff || last.uid === s.who.uid);
-  const undo = <button className="ghost" disabled={!last} onClick={() => mayUndo ? rec('undo', { t: last!.id }, `已復原：${lastText}`) : ui.toast(`這筆是${last!.nick}記的，請本人或隊務復原`)}>復原{last && `：${[...lastText].slice(0, 12).join('')}`}</button>;
+  const undo = <button className="ghost undo" disabled={!last} onClick={() => mayUndo ? rec('undo', { t: last!.id }, `已復原：${lastText}`) : ui.toast(`這筆是${last!.nick}記的，請本人或隊務復原`)}>復原{last && `：${lastText}`}</button>;
   const openField = (m: 'def' | 'quick') => { setMode(m); setSel(m === 'quick' ? '投手' : null); scrollTo(0, 0); }, done = () => { setSel(null); if (mode === 'quick') { setMode('rec'); scrollTo(0, 0); } };
   const choose = (a: string) => {
     const pos = sel!, c = P.who(p, pos), from = p.pos[a] ?? ''; if (a === c) return done();
@@ -214,7 +214,7 @@ function Board({ g, L }: { g: Game; L: LiveView }) {
   if (mode !== 'rec') main = <><h1 style={{ fontSize: 26 }}>換人和守備調整</h1><p className="dim">點球場上的位置，再選誰來守。選場上的人會互換，選替補會上場。</p><FieldMap g={now} sel={sel} pick={setSel} /><div className="tools">{undo}<button onClick={() => { setSel(null); setMode('rec'); scrollTo(0, 0); }}>回到記錄</button></div></>;
   else if (pend) main = <Advance g={g} p={p} res={pend.res} cancel={() => setPend(null)} ok={d => { if (ab(pend.res, d)) setPend(null); }} />;
   else if (p.bat) main = !p.order.length ? <><p>棒次沒有人，請先到換守備安排球員。</p>{tools(field)}</> : <><Bases g={g} p={p} runner={b => ui.open(<RunSheet gid={g.id} b={b} rid={p.b[b - 1]!} />)} pinch={() => ui.open(<PinchSheet gid={g.id} b={0} out={P.batter(p)} />)} />
-    <p className="dim" style={{ textAlign: 'center', marginTop: 4 }}>{by(P.batter(p))}{p.b.some(Boolean) && <><br />點壘上的跑者，可記盜壘、得分、出局或代跑</>}</p>
+    <p className="dim" style={{ textAlign: 'center', marginTop: 4 }}>{claims.some(c => c.id === P.batter(p)) || !p.b.some(Boolean) ? by(P.batter(p)) : '點壘上的跑者，可記盜壘、得分、出局或代跑'}</p>
     <div className="keys">{(Object.keys(P.RES) as P.Res[]).map(r => <button key={r} className={P.RES[r][1] + (r === 'Q' ? ' wide' : '')} onClick={() => hit(r)}>{r === 'Q' ? '上壘了，但不確定是安打還是失誤' : P.RES[r][0]}</button>)}</div>
     {tools(<>{!p.all && <button className="ghost" onClick={() => ui.open(<PinchSheet gid={g.id} b={0} out={P.batter(p)} />)}>代打</button>}{field}</>)}</>;
   else main = <><div className="now"><span className="jer num">{man(g, pit).no || '–'}</span><div><p className="dim">投手</p><h1>{pit ? name(pit) : '還沒安排'}</h1><p><span className="num big2">{t.pn ?? 0}</span> 球</p></div><div className="cnt"><span>好球</span><Dots n={p.c[1]} m={2} /><span>壞球</span><Dots n={p.c[0]} m={3} /><span>出局</span><Dots n={p.outs} m={2} /></div></div>

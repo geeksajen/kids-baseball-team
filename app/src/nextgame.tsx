@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { topsOf } from './cards';
 import { fmt, holes, lined, played, stage, toM, type Stage } from './games';
 import { Badge, FieldMap, ShareButton } from './gamepages';
 import { StartSheet, useLive, type LiveView } from './livepage';
@@ -44,8 +45,8 @@ function Now({ g, L }: { g: Game; L: LiveView }) {
 }
 /** 賽後先看好的表現：有安打或打點的人 */
 function Stars({ g }: { g: Game }) {
-  const by = Object.entries(g.live?.sum?.by ?? {}).map(([id, t]) => ({ r: g.roster.find(r => r.id === id), h: t.h ?? 0, rbi: t.rbi ?? 0 })).filter(x => x.r && x.h + x.rbi > 0).sort((a, b) => b.h + b.rbi - a.h - a.rbi).slice(0, 3);
-  return by.length ? <ul className="last">{by.map(({ r, h, rbi }) => <li key={r!.id}><b>{r!.name}</b>　{[h && `${h} 支安打`, rbi && `${rbi} 分打點`].filter(Boolean).join('，')}</li>)}</ul> : null;
+  const { players } = useS(), by = g.live?.sum && players ? topsOf(g, players) : [];
+  return by.length ? <ul className="last">{by.map((r, i) => <li key={i}><b>{r.name}</b>　{r.line}</li>)}</ul> : null;
 }
 
 export function NextView({ g, L, now }: { g: Game; L: LiveView | null; now: Date }) {

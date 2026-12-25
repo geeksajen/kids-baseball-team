@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as RPointer } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as RPointer, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { db } from './firebase';
 import { addTo, assign, at, clock, DH, entry, fmt, front, todo, guest, holes, lastLineup, lined, stage, move, readNotice, shareText, short, SIDES, split, SPOTS, STATUS, toM, toT, TYPES, weekend } from './games';
@@ -11,7 +11,7 @@ import * as ops from './ops';
 import { BoxView, Claims, joinLate, StartSheet, useLive } from './livepage';
 import { halfName, sum } from './play';
 import { change, go, to as url, useS, share } from './session';
-import { scoreOf } from './cards';
+import { scoreOf, topsOf } from './cards';
 import { ResultButton } from './sharecard';
 import { CopyBox, Field, Pick, say, Sheet, useUi } from './ui';
 
@@ -288,12 +288,23 @@ function Planner({ g }: { g: Game }) {
       : <><ShareButton g={g} /><button className="go" onClick={() => ui.open(<StartSheet g={g} />)}>開始比賽</button></>}</div></div>
     {open && <Tray g={g} sel={sel} back={undo.length ? back : undefined} done={end} choose={choose} />}</>;
 }
-const LiveBox = ({ g }: { g: Game }) => { const L = useLive(g); return L ? <BoxView g={g} L={L} /> : <p className="loading">讀取中…</p>; };
+const LiveBox = ({ g, top }: { g: Game; top?: ReactNode }) => { const L = useLive(g); return L ? <BoxView g={g} L={L} top={top} /> : <p className="loading">讀取中…</p>; };
+/** 比賽結束後：先看比分、各局、亮點和成績，守位和名單收在最後 */
+function DonePage({ g }: { g: Game }) {
+  const s = useS(), sc = scoreOf(g), tops = g.live?.sum ? topsOf(g, s.players!) : [], field = g.roster.some(r => r.pos), own = ours(g), lg = !!result(g);
+  return <><div className="hero"><div className="in solo"><div><h1>對 {g.opp}</h1><p style={{ marginTop: 6 }}>{fmt(g.date)} {g.time}，{g.venue}</p>
+    {sc ? <><p className="final"><span className="num">{sc.us}：{sc.them}</span><b className={sc.us > sc.them ? 'win' : ''}>{sc.us > sc.them ? '勝' : sc.us < sc.them ? '敗' : '和'}</b></p><p className="dim">{lg ? '聯盟公布的比分' : '我們記錄的比分'}{lg && own && own !== `${sc.us}：${sc.them}` && `，我們記錄的是 ${own}`}</p></> : <p style={{ marginTop: 10 }}>已結束，沒有比分。</p>}
+    <div className="row" style={{ marginTop: 16 }}><ResultButton g={g} /><GameButtons g={g} /></div></div></div></div>
+    <div className="in">{g.live && <LiveBox g={g} top={tops.length > 0 && <section><h2>這場的亮點</h2><ul>{tops.map((r, i) => <li key={i} className="top3"><b>{r.name}</b><span>{r.line}</span></li>)}</ul></section>} />}
+      {g.roster.length > 0 && <section><details open={!g.live}><summary>{field ? '開賽名單和守位' : '出賽名單'}（{g.roster.length} 人）</summary>{field && <div className="hero turf" style={{ marginTop: 12 }}><FieldMap g={g} /></div>}<Lineup g={g} ed={false} /></details></section>}
+      <section><h2>比賽資訊</h2><p>{[g.type, g.side !== '未定' && g.side, `限時 ${g.mins} 分鐘`, g.meet && `${g.meet} 集合`].filter(Boolean).join('，')}</p>{g.note && <p style={{ marginTop: 6 }}>備註：{g.note}</p>}</section></div></>;
+}
 export function GamePage({ id }: { id: string }) {
   const s = useS(), ui = useUi(), g = s.games?.find(x => x.id === id);
   if (!s.games || !s.players) return <p className="loading">讀取中…</p>;
   if (!g) return <div className="in"><section><h2>找不到這場比賽</h2><p><a href={url('games')}>回到所有比賽</a></p></section></div>;
   if (canSet(g, s.isStaff)) return <Planner g={g} />;
+  if (g.status === 'done') return <DonePage g={g} />;
   return <><Hero g={g} /><div className="in"><section><div className="row sp"><h2>出賽名單</h2>{g.status === 'live' && s.isStaff && <div className="row"><button onClick={() => ui.open(<PickSheet g={g} />)}>加入晚到的球員</button><button onClick={() => ui.open(<GuestSheet g={g} />)}>加入學長</button></div>}</div>
     <p className="dim" style={{ marginTop: 6 }}>{g.live ? '這是開賽時的名單，換人請看下方的記錄。' : '排列順序就是棒次。'}</p><Lineup g={g} ed={false} /></section>{(g.status === 'set' || g.status === 'live') && s.inTeam && <Claims g={g} />}{g.live && <LiveBox g={g} />}</div></>;
 }

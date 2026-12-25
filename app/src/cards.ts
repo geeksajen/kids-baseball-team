@@ -39,10 +39,15 @@ export const mileCard = (x: { p: Player; team: string; m: T.Miles['out'][number]
 /** 比分以聯盟公布的為準，沒有才用我們記錄的；兩邊都沒有就不能做圖 */
 export const scoreOf = (g: Game) => g.status !== 'done' ? null : g.lg && g.lg.us !== null && g.lg.them !== null ? { us: g.lg.us, them: g.lg.them } : g.live?.sum ? { us: sum(g.live.sum.us), them: sum(g.live.sum.them) } : null;
 /** 亮點依貢獻排序，只寫做到的事。其他上場的人也列出名字。隱藏或已刪除的球員不放 */
+const people = (g: Game, players: Player[], hide: boolean) => {
+  const rec = g.live?.sum, ok = new Set(players.filter(p => p.status !== 'hidden').map(p => p.id));
+  const all = g.roster.filter(r => (r.pid ? ok.has(r.pid) : r.name !== '已刪除球員') && (!rec || Object.hasOwn(rec.by, r.id))).map(r => { const t = { ...ZERO_T, ...rec?.by[r.id] }; return { name: show(r.name, hide), line: good(t), v: t.tb * 2 + t.bb + t.hp + t.rbi * 2 + t.r + t.sb + t.pk * 1.5 + t.po * .5 }; });
+  return { all, tops: all.filter(r => r.line).sort((a, b) => b.v - a.v).slice(0, 3) };
+};
+export const topsOf = (g: Game, players: Player[]) => people(g, players, false).tops;
 export const gameCard = (x: { g: Game; team: string; players: Player[]; hide: boolean }): Card => {
-  const { g } = x, s = scoreOf(g)!, rec = g.live?.sum, ok = new Set(x.players.filter(p => p.status !== 'hidden').map(p => p.id)), same = !!rec && sum(rec.us) === s.us && sum(rec.them) === s.them, n = Math.max(rec?.us.length ?? 0, rec?.them.length ?? 0);
-  const all = g.roster.filter(r => (r.pid ? ok.has(r.pid) : r.name !== '已刪除球員') && (!rec || Object.hasOwn(rec.by, r.id))).map(r => { const t = { ...ZERO_T, ...rec?.by[r.id] }; return { name: show(r.name, x.hide), line: good(t), v: t.tb * 2 + t.bb + t.hp + t.rbi * 2 + t.r + t.sb + t.pk * 1.5 + t.po * .5 }; });
-  const tops = all.filter(r => r.line).sort((a, b) => b.v - a.v).slice(0, 3), row = (a: number[]) => Array.from({ length: n }, (_, i) => a[i] ?? null);
+  const { g } = x, s = scoreOf(g)!, rec = g.live?.sum, { all, tops } = people(g, x.players, x.hide), same = !!rec && sum(rec.us) === s.us && sum(rec.them) === s.them, n = Math.max(rec?.us.length ?? 0, rec?.them.length ?? 0);
+  const row = (a: number[]) => Array.from({ length: n }, (_, i) => a[i] ?? null);
   return { k: 'game', team: x.team, when: `${g.date.slice(0, 4)}/${fmt(g.date)}`, opp: g.opp, ...s, word: s.us > s.them ? '贏球！' : s.us === s.them ? '平手' : '比賽結果', inn: same && n ? { us: row(rec!.us), them: row(rec!.them) } : null, venue: g.venue, tops, rest: all.filter(r => !tops.includes(r)).map(r => r.name).join('、') };
 };
 export const teamCard = (x: { team: string; span: T.Span; list: Game[]; players: Player[]; hide: boolean }): Card => {
