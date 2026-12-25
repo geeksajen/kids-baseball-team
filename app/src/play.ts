@@ -131,6 +131,8 @@ export const replay = (g: Pick<Game, 'live' | 'roster'>, evs: PlayEv[]): Replay 
   let p = init(g.live!); const ok: PlayEv[] = [], skip: Replay['skip'] = [], asks: PlayEv[] = [], closed = new Set<string>(), seen = new Set<string>();
   for (const e of [...evs].sort(order)) {
     if (e.k === 'undo') {
+      // 記錯又復原之後才改先後攻，那筆會對不上現在的局面。已經復原的就不用再提
+      const gone = skip.findIndex(s => s.e.id === e.x.t); if (gone >= 0) { skip.splice(gone, 1); continue; }
       if (!ok.length || ok.at(-1)!.id !== e.x.t) { skip.push({ e, why: '後面已經有新的記錄' }); continue; }
       seen.delete(alike(ok.pop()!)); p = init(g.live!); for (const o of ok) apply(p, o, g.roster); continue;
     }
@@ -142,6 +144,9 @@ export const replay = (g: Pick<Game, 'live' | 'roster'>, evs: PlayEv[]): Replay 
   }
   return { p, ok, skip, asks: asks.filter(a => !closed.has(a.id) && p.log.some(l => l.id === a.x.t && l.k === 'ab')) };
 };
+
+/** 還沒有任何比賽記錄（換守備不算），這時才能改先攻後攻 */
+export const fresh = (r: Replay) => r.ok.every(e => e.k === 'sub');
 
 /* ---------- 統計 ---------- */
 export const tally = (p: Play, rid: string): Tally => {

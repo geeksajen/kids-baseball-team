@@ -4,7 +4,7 @@ import { collection, deleteDoc, doc, getDoc, getDocs, updateDoc, type Firestore 
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { emptyPlayer, type Ask, POS, type Entry, type Game, type Live, type PlayEv } from '../src/model';
 import * as ops from '../src/ops';
-import { batter, begin, bench, guess, ip, key, place, replay, summary, sum, tally, who, type Res } from '../src/play';
+import { batter, begin, bench, fresh, guess, ip, key, place, replay, summary, sum, tally, who, type Res } from '../src/play';
 
 const roster: Entry[] = [...POS, '', ''].map((pos, i) => ({ id: `r${i + 1}`, pid: null, name: `球員${i + 1}`, no: String(i + 1), pos, guest: false }));
 const G = (first = true, all = false, ro = roster) => ({ roster: ro, live: begin(ro, first, all, 0) as Live });
@@ -108,4 +108,12 @@ describe('權限', () => {
     await assertFails(ops.editGame(M(), mom, await game(), { status: 'live', live: begin(roster, true, false, 1) }, '開始').done);
     await assertSucceeds(ops.setClaim(M(), mom, gid, 'pitch', true)); await assertFails(ops.setClaim(M('dad'), dad, gid, 'pitch', true)); await assertFails(ops.setClaim(M('dad'), dad, gid, 'pitch', false)); await assertSucceeds(ops.setClaim(M(), mom, gid, 'pitch', false)); await assertSucceeds(ops.setClaim(M('dad'), dad, gid, 'pitch', true)); await assertSucceeds(ops.setClaim(B(), boss, gid, 'pitch', false));
   });
+});
+
+describe('選錯先攻後攻', () => {
+  test('還沒記錄或只換過守備才能改；已經復原的記錄不影響，也不會列成沒採用', () => {
+    const g = G(true), x = new Phone(g, []); expect(fresh(x.r)).toBe(true); const a = x.ab('K'); expect(fresh(x.r)).toBe(false); x.seen.push(ev('undo', { t: a.id })); expect(fresh(x.r)).toBe(true);
+    const r = replay({ ...g, live: begin(roster, false, false, 0) }, x.seen); expect(r.skip).toEqual([]); expect(fresh(r)).toBe(true); expect(r.p).toMatchObject({ first: false, bat: false, i: 1, outs: 0 });
+  });
+  test('同時記的重複復原，還是會說明', () => { const x = new Phone(G(), []), a = x.ab('K'); x.seen.push(ev('undo', { t: a.id }), ev('undo', { t: a.id })); expect(x.r.skip).toHaveLength(1); });
 });

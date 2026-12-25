@@ -41,14 +41,17 @@ const canon = (v: unknown): string => JSON.stringify(v, (_, x: unknown) => x && 
 
 /* ---------- 開始與認領 ---------- */
 export function StartSheet({ g }: { g: Game }) {
-  const s = useS(), ui = useUi(), edit = useChangeGame(), [first, setFirst] = useState(g.side.includes('先攻') ? '1' : g.side.includes('後攻') ? '0' : ''), [all, setAll] = useState('0');
+  const s = useS(), ui = useUi(), edit = useChangeGame(), [first, setFirst] = useState(g.live ? String(+g.live.first) : g.side.includes('先攻') ? '1' : g.side.includes('後攻') ? '0' : ''), [all, setAll] = useState(g.live?.all ? '1' : '0'), L = useLive(g), fix = !!g.live;
   const n = g.roster.filter(r => r.pos).length, p = at(g, '投手');
-  return <Sheet title="開始比賽" go="開始計時" act={() => {
+  if (L && !P.fresh(L)) return <Sheet title="已經開始記錄了"><p>要改先攻後攻，請先按「復原」，把前面的記錄都復原，再回來修改。</p></Sheet>;
+  return <Sheet title={fix ? '修改開賽設定' : '開始比賽'} go={fix ? '儲存' : '開始計時'} act={() => {
+    if (fix && !L) return ui.toast('讀取中，請再按一次');
     if (!first) return ui.toast('請選先攻或後攻'); if (all === '0' && !n) return ui.toast('還沒有人排守位，請先排守位，或選輪流打'); if (!g.roster.length) return ui.toast('名單還沒有人');
+    if (fix) { edit(g, c => ({ live: P.begin(c.roster, first === '1', all === '1', c.live!.t0) }), '修改先攻後攻'); ui.close(); return ui.toast(`已改成${first === '1' ? '先攻，我們先打擊' : '後攻，我們先守備'}`); }
     edit(g, c => ({ status: 'live', moved: false, live: P.begin(c.roster, first === '1', all === '1', Date.now()) }), '比賽開始'); ui.close(); open(`live-${g.id}`); void s;
   }}><fieldset><legend>我們先攻還是後攻</legend><div className="chips"><Radio name="st1" v="1" on={first === '1'} set={setFirst}>先攻（先打擊）</Radio><Radio name="st1" v="0" on={first === '0'} set={setFirst}>後攻（先守備）</Radio></div></fieldset>
     <fieldset><legend>誰會打擊</legend><div className="chips"><Radio name="st2" v="0" on={all === '0'} set={setAll}>{`只有先發（${n - (at(g, DH) && p ? 1 : 0)} 人）`}</Radio><Radio name="st2" v="1" on={all === '1'} set={setAll}>{`到場的人輪流打（${g.roster.length} 人）`}</Radio></div></fieldset>
-    <p className="note">{p ? `先發投手是${p.name}。` : '還沒安排投手，開始後也可以再排。'}{n < 9 && `目前只有 ${n} 人排了守位。`}</p></Sheet>;
+    <p className="note">{fix ? '計時會接著算，不會重來。' : ''}{p ? `先發投手是${p.name}。` : '還沒安排投手，開始後也可以再排。'}{n < 9 && `目前只有 ${n} 人排了守位。`}</p></Sheet>;
 }
 const useClaims = (id: string) => { const { tid } = useS().who; return useList<{ uid: string; nick: string }>(() => query(collection(db, 'teams', tid, 'games', id, 'claims')), `claims|${tid}|${id}`); };
 export function Claims({ g }: { g: Game }) {
@@ -223,6 +226,6 @@ function Board({ g, L }: { g: Game; L: LiveView }) {
       <div className="three"><button onClick={() => throwIt('hbp', '觸身球')}>觸身球</button><button onClick={() => rec('po', {}, '對方跑者出局')}>跑者出局</button><button onClick={() => rec('ra', {}, '對方得 1 分')}>對方得 1 分</button></div></>}
     {tools(<><button className={pit ? 'ghost' : ''} onClick={() => openField('quick')}>換投手</button>{field}{pit && <button className="ghost" onClick={() => ui.open(<CountSheet gid={g.id} rid={pit} />)}>修正球數</button>}</>)}</>;
   return <><div className="board">{(!net || L.pend > 3) && <div className="sync" role="status">{net ? `正在上傳 ${L.pend} 筆記錄` : `沒有網路，可以繼續記錄${L.pend ? `。${L.pend} 筆等待上傳` : ''}`}</div>}<div className="in"><a href={to(`game-${g.id}`)}>離開</a><div className="pts num">{P.sum(p.us)} : {P.sum(p.them)}<br /><small>我們　{g.opp}</small></div><div style={{ textAlign: 'right' }}>{p.i} 局{p.bat === p.first ? '上' : '下'}<br /><Clock g={g} /></div></div></div>
-    <div className="stage"><div className="in">{main}</div></div>{sel !== null && <Tray g={now} sel={sel} done={done} choose={choose} />}
+    <div className="stage"><div className="in">{mode === 'rec' && !pend && P.fresh(L) && <div className="row sp began"><b>我們{p.first ? '先攻，先打擊' : '後攻，先守備'}</b>{s.isStaff ? <button className="ghost" onClick={() => ui.open(<StartSheet g={g} />)}>選錯了，修改</button> : <span className="dim">不對的話請教練修改</span>}</div>}{main}</div></div>{sel !== null && <Tray g={now} sel={sel} done={done} choose={choose} />}
     <div className="in"><section className="row"><button onClick={() => ui.open(<ScoreSheet gid={g.id} us={p.us} them={p.them} />)}>修正比分</button>{s.isStaff && <button className="red" onClick={() => ui.open(<EndSheet gid={g.id} />)}>結束比賽</button>}</section><BoxView g={g} L={L} /></div></>;
 }
