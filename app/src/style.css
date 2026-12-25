@@ -93,3 +93,29 @@ body.picking{padding-bottom:70vh}body.picking #toast{bottom:auto;top:12px}body.p
 #field{scroll-margin-top:0}.chips input[type=date],.chips input[type=time]{position:static;opacity:1}
 details summary{cursor:pointer;padding:8px 0}
 .raw{overflow-wrap:anywhere}
+/* 比賽中記錄 */
+.board{background:light-dark(#10291a,#0a1a10);color:#fff;position:sticky;top:0;z-index:4}
+.board .in{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding-block:8px}
+.board .pts{font-size:30px;line-height:1.1;text-align:center}.board small{font-size:13px;color:#dbe9dd;font-family:"Noto Sans TC",sans-serif}
+.board a{color:#fff}.late{color:#ffd84d;font-weight:700}
+.dots{letter-spacing:2px;color:#ffd84d}
+.stage{background:var(--field);color:#fff;padding-block:14px}.stage .dim{color:#dbe9dd}
+.stage button{color:#17201a;background:#fff;border-color:#fff}.stage button.ghost{background:transparent;color:#fff;border-color:#ffffff99}
+.now{display:flex;gap:14px;align-items:center}.now .jer{font-size:40px;min-width:56px}.now h1{font-size:30px}
+.stage svg{display:block;width:100%;max-width:420px;margin:auto}
+.keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
+.keys button{padding:4px 2px;min-height:54px;font-size:15px;line-height:1.25;border:0;touch-action:manipulation}
+.keys .hit{background:#c9efd2}.keys .reach{background:#fff}.keys .outk{background:#f7cdb8}.keys .wide{grid-column:1/-1;min-height:44px}
+.pit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}.pit button{min-height:76px;font-size:20px;border:0;touch-action:manipulation}
+.pit .outk{background:#f7cdb8}.pit .hit{background:#c9efd2}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}.three button{padding-inline:4px;font-size:15px}
+.cnt{display:grid;grid-template-columns:auto 1fr;gap:0 10px;font-size:15px;margin-left:auto}
+.tools{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:10px}th,td{border-top:1px solid var(--line);padding:8px 3px;text-align:center}th{font-size:13px;color:var(--dim);font-weight:500}th:first-child,td:first-child{text-align:left;font-weight:700}
+.claims button{font-weight:400}.claims .me{background:var(--btn);color:var(--btnink)}.claims .no{border-style:dashed}
+.pill{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;outline:0;transition:transform .35s ease-out;-webkit-tap-highlight-color:transparent}.pill.drag{transition:none;cursor:grabbing}.pill rect{fill:#ffd84d;stroke:#17201a;stroke-width:1.5}.pill.bat rect{fill:#fff}.pill.pk rect,.pill:focus-visible rect{stroke:#17201a;stroke-width:4}.pill.drag rect{stroke-width:3}
+.zone rect{fill:#124d2e;stroke:#fff;stroke-width:2;stroke-dasharray:5 5}.zone.over rect{fill:#5fa877;stroke-dasharray:none}.zone{outline:0}.zone:focus-visible rect{stroke-width:4}.zone text{fill:#fff;font-weight:700;font-size:16px}
+#advsvg,#advsvg *{touch-action:none}#advsvg{max-width:440px}.advgo{display:grid;grid-template-columns:auto 1fr;gap:10px;margin-top:10px}.advgo button{min-height:60px;font-size:18px}
+body.onlive nav{display:none}body.picking .board{position:static}body.onlive{padding-bottom:24px}body.onlive.picking{padding-bottom:70vh}
+@media(min-width:800px){.stage .in{max-width:620px}}
+.board .sync{background:#ffd84d;color:#17201a;text-align:center;font-weight:700;font-size:14px;padding:4px}.big2{font-size:22px}.num-in{width:100%;position:static!important;opacity:1!important;height:44px!important}

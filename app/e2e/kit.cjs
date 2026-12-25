@@ -28,6 +28,6 @@ module.exports = async (name, port, flow) => {
   try {
     for (let i = 0; i < 50; i++) { try { await fetch(url); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
     await flow({ url, ok, phone, shot, btn, nav, enter, wide, team });
-  } catch (e) { bad++; console.log('FAIL 中斷', name, e.message.split('\n').slice(0, 4).join(' | '), e.stack.match(/e2e\/(?!kit)\w+\.cjs:\d+/)?.[0]); if (shots) for (const [i, c] of b.contexts().entries()) await c.pages()[0].screenshot({ path: `${shots}/x-${name}${i}.png` }); }
+  } catch (e) { bad++; console.log('FAIL 中斷', name, e.message.split('\n').slice(0, 14).join(' | '), e.stack.match(/e2e\/(?!kit)\w+\.cjs:\d+/)?.[0]); if (shots) for (const [i, c] of b.contexts().entries()) await c.pages()[0].screenshot({ path: `${shots}/x-${name}${i}.png` }); }
   console.log(name, 'errors', errs); await b.close(); srv.kill(); return bad + errs.length;
 };

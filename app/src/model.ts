@@ -15,13 +15,19 @@ export interface LogEntry {
   before: PlayerData | GameData | null; after: PlayerData | GameData | null;
 }
 
-export type GameStatus = 'draft' | 'set' | 'done' | 'cancel';
+export type GameStatus = 'draft' | 'set' | 'live' | 'done' | 'cancel';
 /** 出賽名單的一筆。pid 為 null 是沒有登錄的單場支援 */
 export interface Entry { id: string; pid: string | null; name: string; no: string; pos: string; guest: boolean }
 export interface GameForm {
   date: string; time: string; meet: string; opp: string; venue: string; type: string; side: string; mins: number; need: number; note: string;
 }
-export interface GameData extends GameForm { status: GameStatus; moved: boolean; roster: Entry[]; pids: string[]; at: Timestamp; rev: string; lg?: Lg }
+export interface GameData extends GameForm { status: GameStatus; moved: boolean; roster: Entry[]; pids: string[]; at: Timestamp; rev: string; lg?: Lg; live?: Live }
+/** 開賽時的設定。之後每個動作存在 games/{gid}/ev，局面由 play.ts 重算；sum 是結束時的總結 */
+export interface Live { first: boolean; all: boolean; t0: number; end: number | null; order: string[]; pos: Record<string, string>; sum?: Sum }
+export type Tally = Partial<Record<'pa' | 'ab' | 'obd' | 'h' | 'tb' | 'h2' | 'h3' | 'hr' | 'bb' | 'hp' | 'k' | 'q' | 'rbi' | 'r' | 'sb' | 'cs' | 'pn' | 'ps' | 'po' | 'pr' | 'pk' | 'pbb' | 'ph', number>>;
+export interface Sum { us: number[]; them: number[]; by: Record<string, Tally>; pas: Record<string, string[]>; n: number }
+/** 比賽中的一筆紀錄，寫入後不能改。t 是手機時間，只用來排同一支手機還沒上傳的紀錄；ts 是伺服器時間，未上傳時為 null */
+export interface PlayEv { id: string; k: 'ab' | 'run' | 'p' | 'ra' | 'po' | 'half' | 'sub' | 'join' | 'count' | 'score' | 'fix' | 'undo' | 'ask' | 'no'; uid: string; nick: string; t: number; ts: Timestamp | null; x: Record<string, unknown> }
 /** 上次從聯盟賽程讀到的內容，用來判斷聯盟那邊有沒有改 */
 export interface Lg { season: string; no: string; date: string; time: string; venue: string; opp: string; us: number | null; them: number | null }
 /** 球隊的聯盟設定：我們是哪一隊、新比賽預設提早幾分鐘集合 */

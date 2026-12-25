@@ -6,7 +6,7 @@ export const DH = '指定打擊';
 export const SPOTS = [...POS, DH];
 export const TYPES = ['友誼賽', '聯賽', '盃賽', '隊內練習賽'];
 export const SIDES = ['未定', '主場（後攻）', '客場（先攻）'];
-export const STATUS = { draft: '籌備中', set: '名單確定', done: '已結束', cancel: '已取消' };
+export const STATUS = { draft: '籌備中', set: '名單確定', live: '比賽中', done: '已結束', cancel: '已取消' };
 
 export const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const day = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -92,7 +92,7 @@ export const assign = (roster: Entry[], id: string, spot: string) => {
 export const at = (g: Pick<Game, 'roster'>, pos: string) => g.roster.find(r => r.pos === pos);
 export const short = (g: Pick<Game, 'need' | 'roster'>) => { const d = g.need - g.roster.length; return d > 0 ? `還差 ${d} 人` : '人數足夠'; };
 export const split = (games: Game[], today = iso(new Date())) => {
-  const k = (g: Game) => g.date + g.time, up = games.filter(g => g.date >= today && (g.status === 'draft' || g.status === 'set')).sort((a, b) => k(a) < k(b) ? -1 : 1);
+  const k = (g: Game) => g.date + g.time, up = games.filter(g => g.status === 'live' || (g.date >= today && (g.status === 'draft' || g.status === 'set'))).sort((a, b) => +(b.status === 'live') - +(a.status === 'live') || (k(a) < k(b) ? -1 : 1));
   return { up, old: games.filter(g => !up.includes(g)).sort((a, b) => k(a) < k(b) ? 1 : -1) };
 };
-export const shareText = (g: Game, base: string) => `⚾ ${fmt(g.date)}${g.time} vs ${g.opp}\n📍 ${g.venue}${g.meet ? `\n🕘 ${g.meet} 集合` : ''}\n查看出賽名單：${base}#game-${g.id}`;
+export const shareText = (g: Game, base: string) => `⚾ ${fmt(g.date)}${g.time} vs ${g.opp}\n📍 ${g.venue}${g.meet ? `\n🕘 ${g.meet} 集合` : ''}\n查看名單、幫忙記錄：${base}#game-${g.id}`;

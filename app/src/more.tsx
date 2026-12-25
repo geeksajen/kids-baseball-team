@@ -59,13 +59,14 @@ function StaffArea() {
   }, []);
   const back = async (e: LogEntry) => {
     if (e.gid) {
-      const g = s.games?.find(x => x.id === e.gid); if (!g) return ui.toast('找不到這場比賽');
+      const g = s.games?.find(x => x.id === e.gid); if (!g) return ui.toast('找不到這場比賽'); if (g.live) return ui.toast('比賽已經開始記錄，不能從這裡還原');
       const { id: _, ...old } = e.before as Game; change(s.who, g, old as GameData, `還原：${e.what.replace(/^(還原：)+/, '').replace(/（對 .*$/, '')}`, x => ui.toast(say(x)));
       return ui.toast('已還原成修改前的資料');
     }
     const p = s.players?.find(x => x.id === e.pid); if (!p) return ui.toast('球員已經不在了'); await ops.restore(db, s.who, p, e); ui.toast('已還原成修改前的資料'); };
   const exportAll = async () => {
     const out: Record<string, unknown> = { exportedAt: new Date().toISOString(), team: s.team };
+    const plays: Record<string, unknown[]> = {}; for (const g of s.games ?? []) if (g.live) plays[g.id] = (await getDocs(collection(db, 'games', g.id, 'ev'))).docs.map(d => ({ id: d.id, ...d.data() })); out.plays = plays;
     for (const c of ['players', 'games', 'aliases', 'league', 'staff', 'log']) out[c] = (await getDocs(collection(db, c))).docs.map(d => ({ id: d.id, ...d.data() }));
     const a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' })), d = new Date();
     a.href = u; a.download = `team-backup-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000);

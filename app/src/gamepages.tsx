@@ -7,16 +7,19 @@ import { result } from './league';
 import { LeagueNote } from './leagueui';
 import * as ops from './ops';
 import { base } from './players';
+import { BoxView, Claims, joinLate, StartSheet, useLive } from './livepage';
+import { halfName, sum } from './play';
 import { change, useS } from './session';
 import { CopyBox, Field, Pick, say, Sheet, useUi } from './ui';
 
 const useChange = () => { const s = useS(), ui = useUi(); return (g: Game, x: Partial<GameData> | ((g: Game) => Partial<GameData>), what: string) => change(s.who, g, x, what, e => ui.toast(say(e))); };
+export const useChangeGame = useChange;
 const canSet = (g: Game, staff: boolean) => staff && (g.status === 'draft' || g.status === 'set');
 
 /* ---------- 建立、修改、延期 ---------- */
 const HOURS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18], MINS = [0, 15, 30, 45];
 const pad = (n: number) => String(n).padStart(2, '0');
-function Radio<T extends string | number>({ name, v, on, set, children }: { name: string; v: T; on: boolean; set: (v: T) => void; children: string }) {
+export function Radio<T extends string | number>({ name, v, on, set, children }: { name: string; v: T; on: boolean; set: (v: T) => void; children: string }) {
   return <label><input type="radio" name={name} checked={on} onChange={() => set(v)} /><span>{children}</span></label>;
 }
 interface When { date: string; time: string; lead: number }
@@ -50,7 +53,7 @@ function GameSheet({ g }: { g?: Game }) {
     const bad = !x.date ? '請選日期' : !x.time ? '請選比賽時間' : !x.opp ? '請填對手' : !x.venue ? '請填地點' : !(x.mins >= 10 && x.mins <= 300) ? '限時請填 10 到 300 分鐘' : !(x.need >= 1 && x.need <= 30) ? '人數請填 1 到 30' : '';
     if (bad) return ui.toast(bad);
     if (g) { edit(g, x, '修改比賽'); ui.close(); return ui.toast('已儲存'); }
-    const { id, done } = ops.addGame(db, s.who, x);
+    const { id, done } = ops.addGame(db, s.who, x, s.oldLive);
     done.catch(e => ui.toast(say(e))); location.hash = `game-${id}`; ui.close(); ui.toast('比賽已建立，接著設定名單');
   }}>
     {!g && <><Field label="貼上教練公告，自動帶入（可略過）"><textarea rows={2} value={ann} onChange={e => setAnn(e.target.value)} placeholder="1/1 11:00 vs 藍鯨隊 在社區棒球場" /></Field><div className="row" style={{ marginTop: 8 }}><button type="button" onClick={fill}>帶入欄位</button></div></>}
@@ -79,7 +82,11 @@ function Checks({ of, on, set }: { of: [string, string][]; on: string[]; set: (v
 }
 const useAlive = () => (useS().players ?? []).filter(p => p.status === 'active');
 function PickSheet({ g }: { g: Game }) {
-  const ui = useUi(), edit = useChange(), alive = useAlive(), [on, set] = useState(g.roster.flatMap(r => r.pid ?? []));
+  const s = useS(), ui = useUi(), edit = useChange(), live = g.status === 'live', alive = useAlive().filter(p => !live || !g.roster.some(r => r.pid === p.id)), [on, set] = useState(g.roster.flatMap(r => r.pid ?? []));
+  if (live) return <Sheet title="加入晚到的球員" go="加入名單" act={() => {
+    const add = alive.filter(p => on.includes(p.id)).map(entry); if (!add.length) return ui.toast('請選球員');
+    edit(g, c => ({ roster: addTo(c.roster, add) }), '加入晚到的球員'); joinLate(s.who, g, add, e => ui.toast(say(e))); ui.close();
+  }}>{alive.length ? <Checks of={alive.map(p => [p.id, label(p)])} on={on} set={set} /> : <p className="note">現役球員都在名單上了。</p>}</Sheet>;
   return <Sheet title="勾選球員" go="更新名單" act={() => {
     edit(g, c => ({ roster: addTo(c.roster.filter(r => !alive.some(p => p.id === r.pid) || on.includes(r.pid!)), alive.filter(p => on.includes(p.id)).map(entry)) }), '勾選名單'); ui.close();
   }}><p className="dim">取消勾選會從名單移除。</p>{alive.length ? <Checks of={alive.map(p => [p.id, label(p)])} on={on} set={set} /> : <p className="note">還沒有現役球員，請先到「球員」新增或請家長登錄。</p>}</Sheet>;
@@ -119,7 +126,7 @@ function GuestSheet({ g }: { g: Game }) {
       if (nm.length > 10) return ui.toast('加到球員名單時，稱呼最多 10 個字');
       const { id } = await ops.addPlayer(db, s.who, { ...emptyPlayer, name: nm, no, school: '', type: 'guest' }, false); add.push({ ...guest(nm, no), pid: id });
     }
-    edit(g, c => ({ roster: addTo(c.roster, add) }), '加入支援學長'); ui.close();
+    edit(g, c => ({ roster: addTo(c.roster, add) }), '加入支援學長'); if (g.status === 'live') joinLate(s.who, g, add, e => ui.toast(say(e))); ui.close();
   }}><p>學長不用登錄，填個稱呼就好。</p>{old.length > 0 && <fieldset><legend>曾經來支援的學長</legend><Checks of={old.map(p => [p.id, p.name])} on={on} set={set} /></fieldset>}
     <Field label="稱呼"><input value={name} maxLength={12} onChange={e => setName(e.target.value)} /></Field><Field label="當天背號（選填）"><input inputMode="numeric" value={no} maxLength={3} onChange={e => setNo(e.target.value.replace(/\D/g, ''))} /></Field>
     <div className="chips"><label><input type="checkbox" checked={keep} onChange={e => setKeep(e.target.checked)} /><span>之後還會來，加到球員名單</span></label></div></Sheet>;
@@ -127,7 +134,7 @@ function GuestSheet({ g }: { g: Game }) {
 
 /* ---------- 球場 ---------- */
 const XY = [[200, 218], [200, 312], [298, 212], [252, 156], [102, 212], [148, 156], [78, 98], [200, 58], [322, 98], [342, 292]];
-function FieldMap({ g, sel, pick }: { g: Game; sel?: string | null; pick?: (p: string) => void }) {
+export function FieldMap({ g, sel, pick }: { g: Game; sel?: string | null; pick?: (p: string) => void }) {
   return <svg id="field" viewBox="0 0 400 352" role={pick ? 'group' : 'img'} aria-label={`守備位置圖：${POS.map(p => `${p} ${at(g, p)?.name ?? '未定'}`).join('，')}`}>
     <path d="M200 296 4 100Q200-84 396 100Z" fill="#3c8f55" /><path d="M200 296 52 148Q200 6 348 148Z" fill="#348449" /><path d="M200 312 92 204Q200 70 308 204Z" fill="#c4683c" /><path d="M200 278 146 224 200 170 254 224Z" fill="#3c8f55" />
     <circle cx="200" cy="224" r="15" fill="#c4683c" /><circle cx="200" cy="292" r="21" fill="#c4683c" /><path d="M200 292 6 98M200 292 394 98" stroke="#fff" strokeWidth="2.5" />
@@ -142,7 +149,7 @@ function FieldMap({ g, sel, pick }: { g: Game; sel?: string | null; pick?: (p: s
     })}</svg>;
 }
 /* 選人面板：先列還沒排的人，常守這個位置的排最前面 */
-function Tray({ g, sel, back, done, choose }: { g: Game; sel: string; back?: () => void; done: () => void; choose: (id: string) => void }) {
+export function Tray({ g, sel, back, done, choose }: { g: Game; sel: string; back?: () => void; done: () => void; choose: (id: string) => void }) {
   const s = useS(), cur = at(g, sel), fit = (r: Entry) => !!s.players?.find(p => p.id === r.pid)?.pos.includes(sel), rank = (r: Entry) => r === cur ? 0 : r.pos ? 3 : fit(r) ? 1 : 2;
   return <div id="tray" role="region" aria-label={`選擇${sel}`}><div className="row sp top"><h2>{sel}選誰？</h2><div className="row" style={{ flex: 'none' }}>{back && <button onClick={back}>復原</button>}<button className="go" onClick={done}>完成</button></div></div>
     {g.roster.length ? <div className="cand">{[...g.roster].sort((a, b) => rank(a) - rank(b)).map(r => <button key={r.id} onClick={() => choose(r.id)} className={r === cur ? 'cur' : fit(r) && !r.pos ? 'fit' : ''}><span className="num">{r.no || '–'}</span><span>{r.name}</span><span className="dim">{r === cur ? '點一下取消' : r.pos ? `現在：${r.pos}` : fit(r) ? '常守這裡' : r.guest ? '支援' : '未排'}</span></button>)}</div> : <p>名單還沒有人，請先貼上接龍或勾選球員。</p>}</div>;
@@ -187,37 +194,40 @@ function Lineup({ g, ed }: { g: Game; ed: boolean }) {
 
 /* ---------- 頁面 ---------- */
 const white = { background: '#fff', color: '#14331f' };
-const Badge = ({ g, light }: { g: Game; light?: boolean }) => <><span className={`tag ${g.status === 'set' ? 'ok' : g.status === 'cancel' ? 'warn' : ''}`} style={light ? white : undefined}>{STATUS[g.status]}</span>{g.moved && g.status === 'draft' && <> <span className="tag warn" style={light ? white : undefined}>{g.lg ? '賽程已變更' : '已延期'}，待確認</span></>}</>;
+const Badge = ({ g, light }: { g: Game; light?: boolean }) => <><span className={`tag ${g.status === 'set' || g.status === 'live' ? 'ok' : g.status === 'cancel' ? 'warn' : ''}`} style={light ? white : undefined}>{STATUS[g.status]}</span>{g.moved && g.status === 'draft' && <> <span className="tag warn" style={light ? white : undefined}>{g.lg ? '賽程已變更' : '已延期'}，待確認</span></>}</>;
 const OldRules = () => useS().oldRules ? <div className="in"><p className="note"><b>資料庫的安全規則還沒更新。</b>比賽功能要等管理員到 Firebase 主控台貼上新的規則後才能使用。</p></div> : null;
 
+const ours = (g: Game) => g.live?.sum ? `${sum(g.live.sum.us)}：${sum(g.live.sum.them)}` : '';
 export function GamesPage() {
   const s = useS(), ui = useUi();
   if (!s.games || !s.players) return <p className="loading">讀取中…</p>;
   const { up, old } = split(s.games), next = up[0];
-  const li = (g: Game) => <li key={g.id}><button className="item" onClick={() => { location.hash = `game-${g.id}`; }}><span className="num">{fmt(g.date).split('（')[0]}<br />（{fmt(g.date).split('（')[1]}</span><span><b>對 {g.opp}</b>{result(g) && <> <span className="num">{result(g)}</span></>}<br /><span className="dim">{g.time}，{g.venue}{g.roster.length > 0 && `，${g.roster.length} 人`}</span>{s.isStaff && s.league.gone.includes(g.id) && <><br /><span className="tag warn">聯盟賽程已沒有這場</span></>}</span><span><Badge g={g} /></span></button></li>;
+  const li = (g: Game) => <li key={g.id}><button className="item" onClick={() => { location.hash = `game-${g.id}`; }}><span className="num">{fmt(g.date).split('（')[0]}<br />（{fmt(g.date).split('（')[1]}</span><span><b>對 {g.opp}</b>{(result(g) || ours(g)) && <> <span className="num">{result(g) || ours(g)}</span></>}<br /><span className="dim">{g.time}，{g.venue}{g.roster.length > 0 && `，${g.roster.length} 人`}</span>{s.isStaff && s.league.gone.includes(g.id) && <><br /><span className="tag warn">聯盟賽程已沒有這場</span></>}</span><span><Badge g={g} /></span></button></li>;
   return <><OldRules />{next ? <Hero g={next} /> : <div className="hero"><div className="in"><div><h1>還沒有下一場比賽</h1><p style={{ marginTop: 8 }}>{s.isStaff ? '教練公告後，在這裡建立比賽。' : '等隊務建立後就會出現在這裡。'}</p></div></div></div>}
     <div className="in"><section><div className="row sp"><h2>接下來的比賽</h2>{s.isStaff && !s.oldRules && <button className="go" onClick={() => ui.open(<GameSheet />)}>建立比賽</button>}</div><LeagueNote /><ul>{up.map(li)}{!up.length && <li className="dim">目前沒有</li>}</ul></section>
       {old.length > 0 && <section><h2>過去和取消的比賽</h2><ul>{old.map(li)}</ul></section>}</div></>;
 }
 function Hero({ g, full, sel, pick }: { g: Game; full?: boolean; sel?: string | null; pick?: (p: string) => void }) {
-  const s = useS(), days = Math.round((day(g.date).getTime() - new Date().setHours(0, 0, 0, 0)) / 864e5);
-  return <div className="hero"><div className="in"><div><p className="dim">{full ? <a href="#games" style={{ color: '#fff' }}>回到所有比賽</a> : `${s.team!.name}　下一場比賽${days === 0 ? '：今天' : days === 1 ? '：明天' : ''}`}</p><h1 style={{ marginTop: 8 }}>對 {g.opp}</h1>{result(g) && <p className="num big">{result(g)}</p>}{full && s.isStaff && s.league.gone.includes(g.id) && <p>聯盟賽程上已經沒有這場，請確認後延期或取消。</p>}
+  const s = useS(), L = useLive(g.status === 'live' ? g : null), days = Math.round((day(g.date).getTime() - new Date().setHours(0, 0, 0, 0)) / 864e5);
+  return <div className="hero"><div className="in"><div><p className="dim">{full ? <a href="#games" style={{ color: '#fff' }}>回到所有比賽</a> : `${s.team!.name}　${g.status === 'live' ? '比賽進行中' : `下一場比賽${days === 0 ? '：今天' : days === 1 ? '：明天' : ''}`}`}</p><h1 style={{ marginTop: 8 }}>對 {g.opp}</h1>{result(g) && <p className="num big">{result(g)}</p>}{full && s.isStaff && s.league.gone.includes(g.id) && <p>聯盟賽程上已經沒有這場，請確認後延期或取消。</p>}
     <dl><dt>時間</dt><dd>{fmt(g.date)} {g.time}{g.meet && `，${g.meet} 集合`}</dd><dt>地點</dt><dd>{g.venue}</dd>{full && <><dt>類型</dt><dd>{g.type}，限時 {g.mins} 分鐘</dd><dt>主客</dt><dd>{g.side}</dd></>}{g.note && <><dt>備註</dt><dd>{g.note}</dd></>}</dl>
-    <p><span className="num big">{g.roster.length}</span> / {g.need} 人　{short(g)}</p><div className="row" style={{ marginTop: 14 }}><Badge g={g} light /></div>
-    <div className="row" style={{ marginTop: 14 }}>{full ? <GameButtons g={g} /> : <button onClick={() => { location.hash = `game-${g.id}`; }}>{s.isStaff ? '設定出賽名單' : '查看出賽名單'}</button>}</div></div>
-    <div><FieldMap g={g} sel={sel} pick={pick} />{pick && <p style={{ textAlign: 'center' }}>點球場上的位置，選誰來守</p>}</div></div></div>;
+    {L ? <p><span className="num big">{sum(L.p.us)} : {sum(L.p.them)}</span>　{halfName(L.p)}</p> : g.live?.sum ? <p><span className="num big">{ours(g)}</span>　我們記錄的比分</p> : <p><span className="num big">{g.roster.length}</span> / {g.need} 人　{short(g)}</p>}<div className="row" style={{ marginTop: 14 }}><Badge g={g} light /></div>
+    <div className="row" style={{ marginTop: 14 }}>{g.status === 'live' && <button onClick={() => { location.hash = `live-${g.id}`; }}>進入比賽記錄</button>}{full ? <GameButtons g={g} /> : <button onClick={() => { location.hash = `game-${g.id}`; }}>{s.isStaff ? '設定出賽名單' : '查看出賽名單'}</button>}</div></div>
+    <div><FieldMap g={L ? { ...g, roster: g.roster.map(r => ({ ...r, pos: L.p.pos[r.id] ?? '' })) } : g} sel={sel} pick={pick} />{pick && <p style={{ textAlign: 'center' }}>點球場上的位置，選誰來守</p>}</div></div></div>;
 }
 function GameButtons({ g }: { g: Game }) {
   const s = useS(), ui = useUi(), edit = useChange();
-  const share = g.status === 'set' && <button onClick={() => ui.open(<Sheet title="貼到 LINE 群"><CopyBox rows={5} label="訊息內容" text={shareText(g, base())} /><p className="dim" style={{ marginTop: 8 }}>第一次開啟的人要先輸入球隊通行碼。</p></Sheet>)}>複製給 LINE 群</button>;
+  const share = (g.status === 'set' || g.status === 'live') && <button onClick={() => ui.open(<Sheet title="貼到 LINE 群"><CopyBox rows={5} label="訊息內容" text={shareText(g, base())} /><p className="dim" style={{ marginTop: 8 }}>第一次開啟的人要先輸入球隊通行碼。</p></Sheet>)}>複製給 LINE 群</button>;
   const to = (status: Game['status'], what: string, x: Partial<GameData> = {}) => edit(g, { status, ...x }, what);
-  if (!s.isStaff) return share || null;
+  if (!s.isStaff || g.status === 'live') return share || null;
   if (g.status === 'cancel') return <button onClick={() => to('draft', '恢復比賽')}>恢復這場比賽</button>;
+  if (g.status === 'done' && g.live) return <button className="ghost" onClick={() => { to('live', '繼續記錄', { live: { ...g.live!, end: null } }); location.hash = `live-${g.id}`; }}>繼續記錄</button>;
   if (g.status === 'done') return <button className="ghost" onClick={() => to('set', '改回名單確定')}>改回名單確定</button>;
-  return <>{g.status === 'draft' ? <button disabled={!g.roster.length} onClick={() => { to('set', '確定名單', { moved: false }); const n = g.need - g.roster.length; ui.toast(n > 0 ? `名單已確定，還差 ${n} 人` : '名單已確定'); }}>確定名單</button> : share}
+  return <>{g.status === 'draft' ? <button disabled={!g.roster.length} onClick={() => { to('set', '確定名單', { moved: false }); const n = g.need - g.roster.length; ui.toast(n > 0 ? `名單已確定，還差 ${n} 人` : '名單已確定'); }}>確定名單</button> : <>{!s.league.old && !s.oldLive && <button onClick={() => ui.open(<StartSheet g={g} />)}>開始比賽</button>}{share}</>}
     <button className="ghost" onClick={() => ui.open(<GameSheet g={g} />)}>修改比賽</button><button className="ghost" onClick={() => ui.open(<PostponeSheet g={g} />)}>延期</button>
-    {g.status === 'set' && <button className="ghost" onClick={() => to('done', '比賽結束')}>標示結束</button>}<button className="ghost" onClick={() => ui.open(<CancelSheet g={g} />)}>取消比賽</button></>;
+    {g.status === 'set' && <button className="ghost" onClick={() => to('done', '比賽結束')}>不記錄，標示結束</button>}<button className="ghost" onClick={() => ui.open(<CancelSheet g={g} />)}>取消比賽</button></>;
 }
+const LiveBox = ({ g }: { g: Game }) => { const L = useLive(g); return L ? <BoxView g={g} L={L} /> : <p className="loading">讀取中…</p>; };
 export function GamePage({ id }: { id: string }) {
   const s = useS(), ui = useUi(), edit = useChange(), g = s.games?.find(x => x.id === id), [sel, setSel] = useState<string | null>(null), [steps, setSteps] = useState<{ sel: string; roster: Entry[] }[]>([]);
   const ed = !!g && canSet(g, s.isStaff), open = ed && sel !== null;
@@ -231,7 +241,7 @@ export function GamePage({ id }: { id: string }) {
     edit(g, { roster: x.roster }, '排守備位置'); if (x.next === null) end(); else setSel(x.next); if (x.say) ui.toast(x.say);
   };
   const back = () => { const x = steps.at(-1)!; setSteps(steps.slice(0, -1)); setSel(x.sel); edit(g, { roster: x.roster }, '排守備位置'); };
-  return <><Hero g={g} full sel={sel} pick={ed ? setSel : undefined} /><div className="in"><section><div className="row sp"><h2>出賽名單</h2>{ed && <div className="row"><button className="go" onClick={() => ui.open(<PasteSheet g={g} />)}>貼上接龍</button><button onClick={() => ui.open(<PickSheet g={g} />)}>勾選球員</button><button onClick={() => ui.open(<GuestSheet g={g} />)}>加入學長</button></div>}</div>
-    <p className="dim" style={{ marginTop: 6 }}>{ed ? '按住右邊的三條線，上下拖拉調整棒次。守備位置請點上方球場來排。' : '排列順序就是棒次。'}</p><Lineup g={g} ed={ed} /></section></div>
+  return <><Hero g={g} full sel={sel} pick={ed ? setSel : undefined} /><div className="in"><section><div className="row sp"><h2>出賽名單</h2>{g.status === 'live' && s.isStaff && <div className="row"><button onClick={() => ui.open(<PickSheet g={g} />)}>加入晚到的球員</button><button onClick={() => ui.open(<GuestSheet g={g} />)}>加入學長</button></div>}{ed && <div className="row"><button className="go" onClick={() => ui.open(<PasteSheet g={g} />)}>貼上接龍</button><button onClick={() => ui.open(<PickSheet g={g} />)}>勾選球員</button><button onClick={() => ui.open(<GuestSheet g={g} />)}>加入學長</button></div>}</div>
+    <p className="dim" style={{ marginTop: 6 }}>{ed ? '按住右邊的三條線，上下拖拉調整棒次。守備位置請點上方球場來排。' : g.live ? '這是開賽時的名單，換人請看下方的記錄。' : '排列順序就是棒次。'}</p><Lineup g={g} ed={ed} /></section>{s.oldLive && s.isStaff && g.status === 'set' && <p className="note"><b>要先更新 Firebase 的安全規則</b>，才能開始比賽和記錄。</p>}{(g.status === 'set' || g.status === 'live') && !s.oldLive && <Claims g={g} />}{g.live && <LiveBox g={g} />}</div>
     {open && <Tray g={g} sel={sel} back={steps.length ? back : undefined} done={end} choose={choose} />}</>;
 }

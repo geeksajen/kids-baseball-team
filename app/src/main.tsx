@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { configured, db, started } from './firebase';
 import { cleanCode } from './model';
 import { GamePage, GamesPage } from './gamepages';
+import { LivePage } from './livepage';
 import { GoogleButton, MorePage } from './more';
 import * as ops from './ops';
 import { PlayerPage, PlayersPage } from './players';
@@ -37,11 +38,11 @@ const takeCode = () => { const m = location.hash.match(/^#k=([A-Za-z0-9]+)/); if
 function App() {
   const s = useSession(), [hash, setHash] = useState(location.hash.slice(1)), [code, setCode] = useState(takeCode);
   useEffect(() => { const f = () => { const c = takeCode(); if (c) setCode(c); setHash(location.hash.slice(1)); scrollTo(0, 0); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
-  const player = hash.startsWith('player-') ? hash.slice(7) : '', game = hash.startsWith('game-') ? hash.slice(5) : '', tab = hash === 'more' ? 'more' : player || hash === 'players' ? 'players' : 'games';
+  const player = hash.startsWith('player-') ? hash.slice(7) : '', game = hash.startsWith('game-') ? hash.slice(5) : '', live = hash.startsWith('live-') ? hash.slice(5) : '', tab = hash === 'more' ? 'more' : player || hash === 'players' ? 'players' : 'games';
   return <Ctx.Provider value={s}><UiProvider>{s.phase === 'in' && code && <Claim code={code} done={() => setCode('')} />}
     <main>{s.phase === 'loading' ? <p className="loading">讀取中…</p>
       : s.phase === 'error' ? <div className="in loading"><p>連不上球隊資料。請確認網路後重新整理。</p></div>
-      : s.phase === 'setup' ? <Setup /> : s.phase === 'gate' ? <Gate /> : player ? <PlayerPage id={player} /> : game ? <GamePage key={game} id={game} /> : tab === 'more' ? <MorePage /> : tab === 'players' ? <PlayersPage /> : <GamesPage />}</main>
+      : s.phase === 'setup' ? <Setup /> : s.phase === 'gate' ? <Gate /> : player ? <PlayerPage id={player} /> : live ? <LivePage key={live} id={live} /> : game ? <GamePage key={game} id={game} /> : tab === 'more' ? <MorePage /> : tab === 'players' ? <PlayersPage /> : <GamesPage />}</main>
     {s.phase === 'in' && <nav aria-label="主要頁面"><div className="in"><a href="#games" aria-current={tab === 'games' ? 'page' : undefined}>比賽</a><a href="#players" aria-current={tab === 'players' ? 'page' : undefined}>球員</a><a href="#more" aria-current={tab === 'more' ? 'page' : undefined}>更多</a></div></nav>}</UiProvider></Ctx.Provider>;
 }
 function Claim({ code, done }: { code: string; done: () => void }) {
@@ -54,3 +55,6 @@ function Claim({ code, done }: { code: string; done: () => void }) {
 }
 
 void started.then(() => createRoot(document.getElementById('root')!).render(<StrictMode>{configured ? <App /> : <div className="hero gate"><div className="in" style={{ display: 'block' }}><h1>還沒有連接資料庫</h1><p style={{ marginTop: 10 }}>請依照 docs/firebase-setup.md，把 Firebase 設定貼到 src/firebase.config.ts。</p></div></div>}</StrictMode>));
+
+// 讓網站在沒有訊號時也能開啟（public/sw.js）
+if (configured && 'serviceWorker' in navigator) addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(r => r.active?.postMessage('keep')).catch(() => {}); });

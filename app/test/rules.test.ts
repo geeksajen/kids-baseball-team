@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocFromCache, getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { addTo, entry, guest } from '../src/games';
 import { emptyPlayer, newCode, sha256, type Game, type GameForm, type LogEntry, type Player } from '../src/model';
@@ -200,6 +200,10 @@ describe('比賽與出賽名單', () => {
     const e = (await getDoc(doc(g, 'log', now.rev))).data() as LogEntry;
     await assertSucceeds(ops.editGame(g, boss, now, e.before as Game, '還原').done);
     expect((await game(g, id)).roster.length).toBe(8);
+  });
+  test('建立後不等伺服器確認，立刻加名單也不會被退回', async () => {
+    const g = goog('boss'), x = ops.addGame(g, boss, FORM), unsub = onSnapshot(doc(g, 'games', x.id), () => {}), now = await getDocFromCache(doc(g, 'games', x.id));
+    await assertSucceeds(ops.editGame(g, boss, { id: x.id, ...now.data({ serverTimestamps: 'estimate' }) } as Game, { roster: [guest('學長')] }, '加入').done); unsub(); expect((await game(g, x.id)).roster).toHaveLength(1);
   });
   test('兩位隊務同時修改時，後送出的舊版本會被擋，不會蓋掉別人', async () => {
     const { g, id } = await make(), old = await game(g, id);

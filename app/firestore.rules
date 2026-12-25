@@ -28,6 +28,7 @@ service cloud.firestore {
       return exists(doc('members/' + uid() + '/kids/' + pid))
         && codeOk(pid, get(doc('members/' + uid() + '/kids/' + pid)).data.code);
     }
+    function nick() { return isStaff() ? get(doc('staff/' + uid())).data.name : get(doc('members/' + uid())).data.nick; }
     function text(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
     function newPlayer(pid) { return !exists(doc('players/' + pid)) && existsAfter(doc('players/' + pid)); }
 
@@ -55,6 +56,8 @@ service cloud.firestore {
       allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['team', 'lead']) && text(request.resource.data.team, 1, 20)
         && request.resource.data.lead is int && request.resource.data.lead >= 0 && request.resource.data.lead <= 180;
     }
+
+    match /public/v3 { allow get: if true; }
 
     match /team/main {
       function ok(t) {
@@ -157,9 +160,6 @@ service cloud.firestore {
     }
 
     match /log/{id} {
-      function nick() {
-        return isStaff() ? get(doc('staff/' + uid())).data.name : get(doc('members/' + uid())).data.nick;
-      }
       allow read: if isStaff();
       allow create: if isIn() && request.resource.data.keys().hasOnly(['uid', 'nick', 'at', 'what', 'pid', 'gid', 'pids', 'before', 'after'])
         && request.resource.data.uid == uid() && request.resource.data.nick == nick()
@@ -188,13 +188,15 @@ service cloud.firestore {
 
     match /games/{gid} {
       function ok(g) {
-        return g.keys().hasOnly(['date', 'time', 'meet', 'opp', 'venue', 'type', 'side', 'mins', 'need', 'note', 'status', 'moved', 'roster', 'pids', 'at', 'rev', 'lg'])
+        return g.keys().hasOnly(['date', 'time', 'meet', 'opp', 'venue', 'type', 'side', 'mins', 'need', 'note', 'status', 'moved', 'roster', 'pids', 'at', 'rev', 'lg', 'live'])
+          && (!('live' in g) || (g.live is map && g.live.keys().hasOnly(['first', 'all', 't0', 'end', 'order', 'pos', 'sum']) && g.live.order is list && g.live.order.size() <= 40 && g.live.pos is map))
+          && (g.status != 'live' || 'live' in g)
           && (!('lg' in g) || (g.lg is map && g.lg.keys().hasOnly(['season', 'no', 'date', 'time', 'venue', 'opp', 'us', 'them'])))
           && g.date.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]$') && g.time.matches('^[0-2][0-9]:[0-5][0-9]$') && g.meet.matches('^([0-2][0-9]:[0-5][0-9])?$')
           && text(g.opp, 1, 20) && text(g.venue, 1, 30) && text(g.note, 0, 60)
           && g.type in ['友誼賽', '聯賽', '盃賽', '隊內練習賽'] && g.side in ['未定', '主場（後攻）', '客場（先攻）']
           && g.mins is int && g.mins >= 10 && g.mins <= 300 && g.need is int && g.need >= 1 && g.need <= 30
-          && g.status in ['draft', 'set', 'done', 'cancel'] && g.moved is bool
+          && g.status in ['draft', 'set', 'live', 'done', 'cancel'] && g.moved is bool
           && g.roster is list && g.roster.size() <= 40 && g.pids is list && g.pids.size() <= 40
           && g.at is timestamp && text(g.rev, 10, 40);
       }
@@ -205,9 +207,28 @@ service cloud.firestore {
           && l.pids.hasAll(request.resource.data.pids) && (before == null || l.pids.hasAll(before.pids));
       }
       allow get, list: if isIn();
-      allow create: if isStaff() && ok(request.resource.data) && request.resource.data.at == request.time && logged(null);
+      allow create: if isStaff() && ok(request.resource.data) && logged(null);
       allow update: if isStaff() && ok(request.resource.data) && request.resource.data.at == resource.data.at && logged(resource.data);
       // 比賽不能刪除，只能取消
+
+      // 比賽中的記錄：進得了球隊的人都能新增，寫入後任何人都不能改或刪，更正也是新增一筆。
+      // 結束後仍可寫入，離線的手機才能把記錄補傳上來
+      match /ev/{id} {
+        function own() { return isStaff() || get(doc('games/' + gid + '/ev/' + request.resource.data.x.t)).data.uid == uid(); }
+        allow get, list: if isIn();
+        allow create: if isIn() && get(doc('games/' + gid)).data.status in ['live', 'done'] && 'live' in get(doc('games/' + gid)).data
+          && request.resource.data.keys().hasOnly(['k', 'uid', 'nick', 't', 'ts', 'x'])
+          && request.resource.data.uid == uid() && request.resource.data.nick == nick() && request.resource.data.ts == request.time && request.resource.data.t is int
+          && request.resource.data.x is map && request.resource.data.x.size() <= 8
+          && (request.resource.data.k in ['ab', 'run', 'p', 'ra', 'po', 'half', 'sub', 'join', 'count', 'score', 'ask']
+            || (request.resource.data.k in ['undo', 'fix'] && own()) || (request.resource.data.k == 'no' && isStaff()));
+      }
+      // 認領：先到先得，自己或隊務可以取消
+      match /claims/{key} {
+        allow get, list: if isIn();
+        allow create: if isIn() && request.resource.data.keys().hasOnly(['uid', 'nick']) && request.resource.data.uid == uid() && request.resource.data.nick == nick();
+        allow delete: if isStaff() || (isIn() && resource.data.uid == uid());
+      }
     }
   }
 }

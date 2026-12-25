@@ -1,5 +1,5 @@
-import { collection, deleteDoc, doc, getDoc, getDocs, getDocsFromServer, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
-import { newCode, sha256, type Entry, type Game, type GameData, type GameForm, type League, type LogEntry, type Player, type PlayerData, type PlayerForm, type Schedule, type Staff, type Team } from './model';
+import { collection, deleteDoc, doc, getDoc, getDocs, getDocsFromServer, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
+import { newCode, sha256, type Entry, type Game, type GameData, type GameForm, type League, type LogEntry, type PlayEv, type Player, type PlayerData, type PlayerForm, type Schedule, type Staff, type Team } from './model';
 import { plan } from './league';
 
 /* 所有寫入資料庫的動作。每個動作要附帶的紀錄與限制，都和 firestore.rules 對應。 */
@@ -112,9 +112,11 @@ export const rename = async (db: Firestore, uid: string, nick: string, staff: bo
 /* ---------- 比賽 ---------- */
 const pidsOf = (r: Entry[]) => [...new Set(r.flatMap(x => x.pid ?? []))];
 const body = ({ id: _, ...d }: Game): GameData => d;
-export const addGame = (db: Firestore, w: Who, f: GameForm) => {
+// 建立時間用手機的時間：若等伺服器決定，還沒確認前接著改名單會因為時間對不上而整批被退回。
+// oldRules 是主控台還沒更新規則時的舊做法
+export const addGame = (db: Firestore, w: Who, f: GameForm, oldRules = false) => {
   const g = doc(collection(db, 'games')), l = doc(collection(db, 'log')), b = writeBatch(db);
-  const data = { ...f, status: 'draft', moved: false, roster: [], pids: [], at: serverTimestamp(), rev: l.id };
+  const data = { ...f, status: 'draft', moved: false, roster: [], pids: [], at: oldRules ? serverTimestamp() : Timestamp.now(), rev: l.id };
   b.set(g, data);
   b.set(l, { uid: w.uid, nick: w.nick, at: serverTimestamp(), what: `建立比賽（對 ${f.opp}）`, gid: g.id, pids: [], before: null, after: data });
   return { id: g.id, done: b.commit() };
@@ -122,11 +124,20 @@ export const addGame = (db: Firestore, w: Who, f: GameForm) => {
 /** 立刻回傳修改後的比賽供畫面使用，done 是資料庫確認的結果 */
 export const editGame = (db: Firestore, w: Who, old: Game, x: Partial<GameData>, what: string) => {
   const l = doc(collection(db, 'log')), b = writeBatch(db), data: GameData = { ...body(old), ...x, at: old.at, rev: l.id };
-  data.pids = pidsOf(data.roster);
+  data.pids = pidsOf(data.roster); if (!data.live) delete data.live;
   b.set(doc(db, 'games', old.id), data);
   b.set(l, { uid: w.uid, nick: w.nick, at: serverTimestamp(), what: `${what}（對 ${data.opp}）`, gid: old.id, pids: [...new Set([...old.pids, ...data.pids])], before: body(old), after: data });
   return { game: { id: old.id, ...data } as Game, done: b.commit() };
 };
+/* ---------- 比賽中的記錄 ---------- */
+let clock = 0;
+/** 新增一筆紀錄。離線時先存在手機，連上網後依序補傳 */
+export const addPlay = (db: Firestore, w: Who, gid: string, k: PlayEv['k'], x: PlayEv['x']) => {
+  const r = doc(collection(db, 'games', gid, 'ev')), t = clock = Math.max(Date.now(), clock + 1);
+  return { ev: { id: r.id, k, uid: w.uid, nick: w.nick, t, ts: null, x } as PlayEv, done: setDoc(r, { k, uid: w.uid, nick: w.nick, t, ts: serverTimestamp(), x }) };
+};
+export const setClaim = (db: Firestore, w: Who, gid: string, key: string, on: boolean) => { const r = doc(db, 'games', gid, 'claims', key); return on ? setDoc(r, { uid: w.uid, nick: w.nick }) : deleteDoc(r); };
+
 /* ---------- 聯盟賽程 ---------- */
 export const setLeague = async (db: Firestore, url: string, l: League | null) => {
   const b = writeBatch(db); b.set(doc(db, 'public/league'), { url });
