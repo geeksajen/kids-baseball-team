@@ -1,9 +1,9 @@
 // 開始比賽、多人同時記錄、拖拉跑者、離線與補傳、復原權限、更正建議、換投手、結束
-module.exports = async ({ ok, phone, shot, btn, nav, add, parent, wide, team }) => {
+module.exports = async ({ ok, phone, shot, btn, nav, step, menu, add, parent, wide, team }) => {
   const radio = (p, name) => p.getByRole('radio', { name, exact: true }).check(), { boss, home } = await team(); await add(boss, ['王小宇', '李阿哲']); const mom = await parent(boss, home, '媽媽', '王○宇'), dad = await parent(boss, home, '爸爸', '李○哲'); await nav(boss, '比賽');
   await btn(boss, '建立比賽').first().click(); await boss.getByLabel('貼上教練公告').fill('12/31 9:30 vs 藍鯨隊 在社區棒球場'); await btn(boss, '帶入欄位').click(); await btn(boss, '建立比賽').last().click(); await btn(boss, '加入學長').waitFor();
-  for (const n of ['小宇', '阿哲', '小杰', '安安', '大樹', '小辰', '樂樂', '凱凱', '小恩', '阿德']) { await btn(boss, '加入學長').click(); await boss.getByLabel('稱呼').fill(n); await btn(boss, '加入名單').click(); await boss.locator('.lu').filter({ hasText: n }).waitFor(); }
-  await boss.locator('.spot[data-p="投手"]').click(); for (let i = 0; i < 9; i++) await boss.locator('#tray .cand button').first().tap(); await boss.locator('#tray').waitFor({ state: 'detached' }); await btn(boss, '確定名單').click();
+  for (const n of ['小宇', '阿哲', '小杰', '安安', '大樹', '小辰', '樂樂', '凱凱', '小恩', '阿德']) { await btn(boss, '加入學長').click(); await boss.getByLabel('稱呼').fill(n); await btn(boss, '加入名單').click(); await boss.locator('.who label').filter({ hasText: n }).waitFor(); } await step(boss, 2);
+  await boss.locator('.spot[data-p="投手"]').click(); for (let i = 0; i < 9; i++) await boss.locator('#tray .cand button').first().tap(); await boss.locator('#tray').waitFor({ state: 'detached' }); await step(boss, 3); await btn(boss, '確定名單').click();
 
   for (const p of [mom, dad]) { await nav(p, '比賽'); await btn(p, '查看出賽名單').click(); }
   await mom.getByRole('button', { name: '小宇：沒人記' }).click(); await dad.getByRole('button', { name: '小宇：媽○' }).waitFor(); await dad.getByRole('button', { name: '小宇：媽○' }).click(); await dad.getByText('媽○已經認領了').waitFor(); ok('認領先到先得', await btn(mom, '開始比賽').count() === 0);
@@ -38,6 +38,6 @@ module.exports = async ({ ok, phone, shot, btn, nav, add, parent, wide, team }) 
 
   await boss.reload(); await btn(boss, '結束比賽').click(); await boss.locator('dialog').getByRole('button', { name: '結束比賽' }).click(); await btn(boss, '繼續記錄').waitFor(); await mom.getByText('目前沒有在記錄').waitFor(); await nav(mom, '比賽'); await mom.locator('.item').filter({ hasText: '1：2' }).waitFor(); ok('結束後列表有比分', true); await mom.locator('.item').first().click(); await mom.getByRole('heading', { name: '逐筆記錄' }).waitFor(); await shot(mom, 'v-done');
   await btn(boss, '繼續記錄').click(); await board(boss, '1 : 2'); ok('可以繼續記錄', true);
-  await boss.getByRole('link', { name: '離開' }).click(); await btn(boss, '取消比賽').click(); await boss.locator('dialog').getByRole('button', { name: '取消比賽' }).click(); await btn(boss, '恢復這場比賽').waitFor(); await mom.getByText('已取消', { exact: true }).first().waitFor();
+  await boss.getByRole('link', { name: '離開' }).click(); await menu(boss, '取消比賽'); await boss.getByRole('heading', { name: '取消對' }).waitFor(); await boss.locator('dialog').getByRole('button', { name: '取消比賽' }).click(); await btn(boss, '恢復這場比賽').waitFor(); await mom.getByText('已取消', { exact: true }).first().waitFor();
   await btn(boss, '恢復這場比賽').click(); await btn(boss, '進入比賽記錄').click(); await board(boss, '1 : 2'); ok('記錄中可以取消，恢復後紀錄還在', true);
 };

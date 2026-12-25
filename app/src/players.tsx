@@ -47,11 +47,6 @@ export function ClaimSheet({ pid = '' }: { pid?: string }) {
   }}><div className="chips">{list.map(p => <label key={p.id}><input type="radio" name="kid" checked={v === p.id} onChange={() => set(p.id)} /><span>{p.name}{p.no && ` #${p.no}`}</span></label>)}</div>
     <Field label="你的稱呼，讓教練認得你"><input value={nick} maxLength={12} onChange={e => setNick(e.target.value)} /></Field><p className="dim" style={{ marginTop: 10 }}>{NOTE}</p></Sheet>;
 }
-/** 比賽頁：教練看到待審核的申請 */
-export function AskNote() {
-  const s = useS(), n = s.asks.filter(a => a.pid || s.isAdmin).length;
-  return s.isStaff && n > 0 ? <div className="note"><b>有 {n} 筆申請等待審核。</b><a href={to('more')}>去審核</a></div> : null;
-}
 function DeleteSheet({ p }: { p: Player }) {
   const s = useS(), ui = useUi();
   return <Sheet title={`永久刪除${p.name}？`} go="永久刪除" red act={async () => { await ops.deletePlayer(db, s.who, p); ui.close(); go('players'); ui.toast('已永久刪除'); }}>

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { addTo, another, assign, entry, guest, move, readChain, readNotice, split, weekend } from '../src/games';
+import { addTo, another, assign, entry, guest, holes, lastLineup, move, readChain, readNotice, split, weekend } from '../src/games';
 import { emptyPlayer, POS, type Entry, type Game, type Player } from '../src/model';
 
 const P = (id: string, name: string, no: string, x: Partial<Player> = {}) => ({ ...emptyPlayer, id, name, no, ...x }) as Player;
@@ -76,4 +76,15 @@ describe('名單', () => {
     const { up, old } = split([G('a', '2027-01-09', 'draft'), G('b', '2027-01-02', 'set'), G('c', '2026-12-01', 'draft'), G('d', '2027-01-03', 'cancel')], '2026-12-24');
     expect(up.map(g => g.id)).toEqual(['b', 'a']); expect(old.map(g => g.id)).toEqual(['d', 'c']);
   });
+});
+
+describe('沿用上一場', () => {
+  const ps = [P('a', '王小宇', '7'), P('b', '李阿哲', '9'), P('c', '陳小杰', '', { status: 'left' }), P('d', '高學長', '', { type: 'guest' })], g = (id: string, date: string, x: object = {}) => ({ id, date, time: '09:00', status: 'done', roster: [], ...x }) as unknown as Game;
+  const full = [{ ...entry(ps[1]), pos: '捕手', no: '99' }, { ...entry(ps[0]), pos: '投手' }, { ...entry(ps[2]), pos: '一壘' }, entry(ps[3]), guest('支援學長 A')];
+  test('帶最近一場，保留棒次和守位；用現在的背號；不帶離隊的人和學長', () => {
+    const r = lastLineup(g('n', '2027-01-09'), [g('x', '2027-01-01', { roster: [entry(ps[0])] }), g('y', '2027-01-02', { roster: full })], ps)!;
+    expect(r.game.id).toBe('y'); expect(r.roster.map(x => [x.pid, x.pos, x.no])).toEqual([['b', '捕手', '9'], ['a', '投手', '7']]); expect(r.roster.some(x => full.some(f => f.id === x.id))).toBe(false);
+  });
+  test('不看之後的、取消的、沒有名單的比賽，也不看自己', () => { const n = g('n', '2027-01-09', { roster: full }); expect(lastLineup(n, [n, g('z', '2027-02-01', { roster: full }), g('c', '2027-01-02', { status: 'cancel', roster: full }), g('e', '2027-01-03')], ps)).toBeNull(); });
+  test('還沒排的守位', () => expect(holes({ roster: full })).toEqual(POS.filter(p => !['投手', '捕手', '一壘'].includes(p))));
 });

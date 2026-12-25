@@ -11,23 +11,29 @@ export const say = (e: unknown) => {
   return '沒有成功，請再試一次';
 };
 
-interface Ui { open: (n: ReactNode) => void; close: () => void; toast: (t: string) => void }
+interface Ui { open: (n: ReactNode) => void; close: () => void; toast: (t: string, undo?: () => void) => void }
 const UiCtx = createContext<Ui>(null as unknown as Ui);
 export const useUi = () => useContext(UiCtx);
 
 export function UiProvider({ children }: { children: ReactNode }) {
-  const [sheet, setSheet] = useState<{ n: ReactNode; k: number } | null>(null), [msg, setMsg] = useState(''), dlg = useRef<HTMLDialogElement>(null), timer = useRef(0);
+  const [sheet, setSheet] = useState<{ n: ReactNode; k: number } | null>(null), [msg, setMsg] = useState<{ t: string; undo?: () => void } | null>(null), dlg = useRef<HTMLDialogElement>(null), timer = useRef(0);
   const [ui] = useState<Ui>(() => ({
-    open: n => { setMsg(''); setSheet(s => ({ n, k: (s?.k ?? 0) + 1 })); }, close: () => setSheet(null),
-    toast: t => { setMsg(t); clearTimeout(timer.current); timer.current = window.setTimeout(() => setMsg(''), 3500); },
+    open: n => { setMsg(null); setSheet(s => ({ n, k: (s?.k ?? 0) + 1 })); }, close: () => setSheet(null),
+    toast: (t, undo) => { setMsg({ t, undo }); clearTimeout(timer.current); timer.current = window.setTimeout(() => setMsg(null), undo ? 7000 : 3500); },
   }));
   useEffect(() => { const d = dlg.current!; if (sheet && !d.open) d.showModal(); if (!sheet && d.open) d.close(); if (sheet) d.scrollTop = 0; }, [sheet]);
-  useEffect(() => { const f = () => setSheet(null); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  useEffect(() => { const f = () => { setSheet(null); setMsg(m => m?.undo ? null : m); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   // 視窗開著時，提示要放在視窗裡面才看得到
-  const toast = <div id="toast" className={msg ? 'on' : ''} role="status" aria-live="polite">{msg}</div>;
+  const toast = <div id="toast" className={msg ? 'on' : ''} role="status" aria-live="polite">{msg?.t}{msg?.undo && <button type="button" onClick={() => { msg.undo!(); setMsg(null); }}>復原</button>}</div>;
   return <UiCtx.Provider value={ui}>{children}
-    <dialog ref={dlg} onClose={() => setSheet(null)} onClick={e => { if (e.target === dlg.current) setSheet(null); }}>{sheet && <div key={sheet.k}>{sheet.n}</div>}{sheet && toast}</dialog>
+    <dialog ref={dlg} onClose={() => setSheet(null)} onClick={e => { if (e.target === dlg.current) setSheet(null); }}>{sheet && <Own key={sheet.k} close={() => setSheet(x => x?.k === sheet.k ? null : x)}>{sheet.n}</Own>}{sheet && toast}</dialog>
     {!sheet && toast}</UiCtx.Provider>;
+}
+
+/** 每個視窗只能關掉自己：存檔較慢時，不會把之後才打開的視窗關掉 */
+function Own({ close, children }: { close: () => void; children: ReactNode }) {
+  const ui = useUi(), [mine] = useState<Ui>(() => ({ ...ui, close }));
+  return <UiCtx.Provider value={mine}><div>{children}</div></UiCtx.Provider>;
 }
 
 /** 視窗表單：送出中會鎖住按鈕，失敗時留在原畫面並顯示原因 */

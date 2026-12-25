@@ -130,6 +130,14 @@ export const assign = (roster: Entry[], id: string, spot: string) => {
   return { roster: ro, next, say: old ? (from ? `${a.name}和${old.name}已互換位置` : `${spot}換成${a.name}，${old.name}改為未排`) : next === null ? (full ? '9 個守備位置都排好了' : '名單上的人都排好了') : '' };
 };
 export const at = (g: Pick<Game, 'roster'>, pos: string) => g.roster.find(r => r.pos === pos);
+/** 上一場的陣容：只帶現役的本隊球員，連守位和棒次一起。學長每場不同，不帶 */
+export const lastLineup = (g: Pick<Game, 'id' | 'date' | 'time'>, games: Game[], players: Player[]) => {
+  const k = (x: Pick<Game, 'date' | 'time'>) => x.date + x.time, make = (x: Game) => x.roster.flatMap(r => { const p = players.find(q => q.id === r.pid && q.status === 'active' && q.type === 'team'); return p ? [{ ...entry(p), pos: r.pos }] : []; });
+  const old = games.filter(x => x.id !== g.id && x.status !== 'cancel' && k(x) <= k(g) && make(x).length).sort((a, b) => k(a) < k(b) ? 1 : -1)[0];
+  return old ? { game: old, roster: make(old) } : null;
+};
+/** 還沒有人守的位置 */
+export const holes = (g: Pick<Game, 'roster'>) => POS.filter(p => !g.roster.some(r => r.pos === p));
 export const short = (g: Pick<Game, 'need' | 'roster'>) => { const d = g.need - g.roster.length; return d > 0 ? `還差 ${d} 人` : '人數足夠'; };
 export const split = (games: Game[], today = iso(new Date())) => {
   const k = (g: Game) => g.date + g.time, up = games.filter(g => g.status === 'live' || (g.date >= today && (g.status === 'draft' || g.status === 'set'))).sort((a, b) => +(b.status === 'live') - +(a.status === 'live') || (k(a) < k(b) ? -1 : 1));
