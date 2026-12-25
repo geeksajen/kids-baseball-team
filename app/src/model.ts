@@ -8,10 +8,15 @@ export interface PlayerForm {
 }
 export interface PlayerData extends PlayerForm { at: Timestamp; upd: Timestamp; rev: string }
 export interface Player extends PlayerData { id: string }
-/** 認領這位球員的家長 */
-export interface Owner { uid: string; nick: string }
-export interface Team { name: string; mins: number; need: number }
-export interface Staff { name: string; role: 'admin' | 'staff'; title: string; status: 'active' | 'off' }
+export interface Team { name: string; mins: number; need: number; hide: boolean }
+export interface TeamDoc extends Team { id: string }
+export interface Staff { name: string; title: '教練' | '隊務'; status: 'active' | 'off' }
+/** 審核通過的家長 */
+export interface Parent { nick: string; kids: string[] }
+/** 申請。pid 是空的代表申請當教練 */
+export interface Ask { id: string; uid: string; nick: string; pid: string; at: Timestamp }
+/** 公開名單裡的一位球員，名字已經遮住 */
+export type PubPlayer = Pick<PlayerForm, 'name' | 'no' | 'pos' | 'type' | 'status'>;
 export interface LogEntry {
   id: string; uid: string; nick: string; at: Timestamp; what: string; pid?: string; gid?: string; pids?: string[];
   before: PlayerData | GameData | null; after: PlayerData | GameData | null;
@@ -19,7 +24,8 @@ export interface LogEntry {
 
 export type GameStatus = 'draft' | 'set' | 'live' | 'done' | 'cancel';
 /** 出賽名單的一筆。pid 為 null 是沒有登錄的單場支援 */
-export interface Entry { id: string; pid: string | null; name: string; no: string; pos: string; guest: boolean }
+/** was：畫面換回全名時，記下資料庫裡原本的名字（遮住的），不會存進資料庫 */
+export interface Entry { id: string; pid: string | null; name: string; no: string; pos: string; guest: boolean; was?: string }
 export interface GameForm {
   date: string; time: string; meet: string; opp: string; venue: string; type: string; side: string; mins: number; need: number; note: string;
 }
@@ -40,17 +46,9 @@ export interface Schedule {
 }
 export interface Game extends GameData { id: string }
 
-/* 不含容易看錯的 I、L、O、0、1 */
-const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-export const newCode = () => {
-  let out = '';
-  while (out.length < 8) for (const n of crypto.getRandomValues(new Uint8Array(16))) if (n < 248 && out.length < 8) out += ALPHABET[n % 31];
-  return out;
-};
-export const cleanCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
-export const sha256 = async (s: string) =>
-  [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
-
+/** 公開畫面用的名字：遮住第二個字。遮過的再遮一次結果相同 */
+export const mask = (name: string) => { const a = [...name]; return /^(支援|已刪除)/.test(name) ? name : a.length < 2 ? '○' : [a[0], '○', ...a.slice(2)].join(''); };
+export const pubOf = (p: PlayerForm): PubPlayer => ({ name: mask(p.name), no: p.no, pos: p.pos, type: p.type, status: p.status });
 export const emptyPlayer: PlayerForm = { name: '', no: '', school: '國小', grade: '', throws: '', bats: '', pos: [], type: 'team', status: 'active', isNew: false };
 /** 只問年級，學籍由年級推算。沒填年級時不顯示學籍，資料庫裡的預設值不代表真的是國小 */
 export const schoolOf = (grade: string, old: string) => /[七八九]/.test(grade) ? '國中' : grade ? '國小' : old;

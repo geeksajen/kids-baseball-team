@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { collection, deleteDoc, doc, getDoc, getDocs, updateDoc, type Firestore } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
-import { POS, type Entry, type Game, type Live, type PlayEv } from '../src/model';
+import { emptyPlayer, type Ask, POS, type Entry, type Game, type Live, type PlayEv } from '../src/model';
 import * as ops from '../src/ops';
 import { batter, begin, bench, guess, ip, key, place, replay, summary, sum, tally, who, type Res } from '../src/play';
 
@@ -81,21 +81,22 @@ describe('多人同時記錄', () => {
 });
 
 describe('權限', () => {
-  let env: RulesTestEnvironment, gid: string, pass: string;
+  let env: RulesTestEnvironment, gid: string, tid: string;
   const as = (id: string, p: 'google.com' | 'anonymous') => env.authenticatedContext(id, { firebase: { sign_in_provider: p, identities: {} } }).firestore() as unknown as Firestore;
-  const B = () => as('boss', 'google.com'), M = (id = 'mom') => as(id, 'anonymous'), boss = { uid: 'boss', nick: '管理員' }, mom = { uid: 'mom', nick: '媽媽' }, dad = { uid: 'dad', nick: '爸爸' };
-  const game = async () => ({ id: gid, ...(await getDoc(doc(B(), 'games', gid))).data() }) as Game, start = async () => { const g = await game(); await ops.editGame(B(), boss, g, { status: 'live', live: begin(g.roster, true, false, 1) }, '比賽開始').done; };
+  const B = () => as('boss', 'google.com'), M = (id = 'mom') => as(id, 'google.com'), boss = { uid: 'boss', nick: '管理員', tid: '' }, mom = { uid: 'mom', nick: '媽媽', tid: '' }, dad = { uid: 'dad', nick: '爸爸', tid: '' };
+  const game = async () => ({ id: gid, ...(await getDoc(doc(B(), 'teams', tid, 'games', gid))).data() }) as Game, start = async () => { const g = await game(); await ops.editGame(B(), boss, g, { status: 'live', live: begin(g.roster, true, false, 1) }, '比賽開始').done; };
   beforeAll(async () => { env = await initializeTestEnvironment({ projectId: 'demo-play', firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 } }); });
   afterAll(() => env.cleanup());
   beforeEach(async () => {
-    await env.clearFirestore(); pass = await ops.createTeam(B(), 'boss', { name: '範例隊', mins: 90, need: 9 }, '管理員'); await ops.join(M(), 'mom', '媽媽', pass); await ops.join(M('dad'), 'dad', '爸爸', pass);
+    await env.clearFirestore(); tid = await ops.setup(B(), 'boss', '管理員', '範例隊'); boss.tid = mom.tid = dad.tid = tid;
+    const pid = await ops.addPlayer(B(), boss, { ...emptyPlayer, name: '小宇' }); for (const [w, d] of [[mom, M()], [dad, M('dad')]] as const) { await ops.setNick(d, w.uid, w.nick); await ops.ask(d, w, pid); await ops.approve(B(), boss, { id: `${w.uid}_${pid}`, uid: w.uid, nick: w.nick, pid } as Ask); }
     const x = ops.addGame(B(), boss, { date: '2027-01-02', time: '14:00', meet: '', opp: '藍鯨隊', venue: '球場', type: '友誼賽', side: '未定', mins: 90, need: 9, note: '' }); await x.done; gid = x.id; await ops.editGame(B(), boss, await game(), { roster, status: 'set' }, '名單').done;
   });
-  test('開賽前不能記；開賽後家長都能記，外人不行；寫入後不能改或刪', async () => {
+  test('開賽前不能記；開賽後審核過的家長都能記，外人只能看；寫入後不能改或刪', async () => {
     await assertFails(ops.addPlay(M(), mom, gid, 'half', {}).done); await start(); const r = ops.addPlay(M(), mom, gid, 'half', { key: 'x' }); await assertSucceeds(r.done);
-    const ref = doc(B(), 'games', gid, 'ev', r.ev.id); await assertFails(updateDoc(ref, { k: 'ra' })); await assertFails(deleteDoc(ref));
-    const out = as('out', 'anonymous'); await assertFails(getDocs(collection(out, 'games', gid, 'ev'))); await assertFails(getDocs(collection(out, 'games', gid, 'claims'))); await assertFails(ops.addPlay(out, { uid: 'out', nick: 'x' }, gid, 'half', {}).done);
-    await assertFails(ops.addPlay(M(), dad, gid, 'half', {}).done); await assertFails(ops.addPlay(M(), { ...mom, nick: '冒名' }, gid, 'half', {}).done); expect((await getDocs(collection(M('dad'), 'games', gid, 'ev'))).size).toBe(1);
+    const ref = doc(B(), 'teams', tid, 'games', gid, 'ev', r.ev.id); await assertFails(updateDoc(ref, { k: 'ra' })); await assertFails(deleteDoc(ref));
+    const out = as('out', 'anonymous'); const visitor = env.unauthenticatedContext().firestore() as unknown as Firestore; await assertSucceeds(getDocs(collection(visitor, 'teams', tid, 'games', gid, 'ev'))); await assertSucceeds(getDocs(collection(visitor, 'teams', tid, 'games', gid, 'claims'))); await assertFails(ops.addPlay(as('else', 'google.com'), { uid: 'else', nick: 'x', tid }, gid, 'half', {}).done); await assertFails(ops.addPlay(out, { uid: 'out', nick: 'x', tid }, gid, 'half', {}).done);
+    await assertFails(ops.addPlay(M(), dad, gid, 'half', {}).done); expect((await getDocs(collection(M('dad'), 'teams', tid, 'games', gid, 'ev'))).size).toBe(1);
   });
   test('家長只能復原和更正自己的，隊務都可以；結束後仍能補傳', async () => {
     await start(); const t = ops.addPlay(M(), mom, gid, 'half', {}); await t.done;

@@ -6,20 +6,20 @@ import { FieldMap, Radio, Tray, useChangeGame, useNo } from './gamepages';
 import type { Entry, Game, PlayEv } from './model';
 import * as ops from './ops';
 import * as P from './play';
-import { useList, useS } from './session';
+import { go as open, to, useList, useS } from './session';
 import { Field, say, Sheet, useUi } from './ui';
 
 /* ---------- 讀寫 ---------- */
 export interface LiveView extends P.Replay { evs: PlayEv[]; pend: number; server: boolean }
 /** 監聽一場比賽的所有紀錄並重算局面。包含這支手機還沒上傳的 */
 export function useLive(g: Game | null | undefined): LiveView | null {
-  const id = g?.live ? g.id : '', [v, set] = useState<{ id: string; evs: PlayEv[]; pend: number; server: boolean }>();
+  const tid = useS().who.tid, id = g?.live ? g.id : '', [v, set] = useState<{ id: string; evs: PlayEv[]; pend: number; server: boolean }>();
   useEffect(() => {
     if (!id) return;
-    return onSnapshot(query(collection(db, 'games', id, 'ev')), { includeMetadataChanges: true }, s => set({
+    return onSnapshot(query(collection(db, 'teams', tid, 'games', id, 'ev')), { includeMetadataChanges: true }, s => set({
       id, server: !s.metadata.fromCache, pend: s.docs.filter(d => d.metadata.hasPendingWrites).length, evs: s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'none' }) }) as PlayEv),
     }), e => console.warn('ev', e.code));
-  }, [id]);
+  }, [id, tid]);
   return useMemo(() => v && g?.live && v.id === g.id ? { ...v, ...P.replay(g, v.evs) } : null, [v, g]);
 }
 const man = (g: Game, id?: string): Entry => g.roster.find(r => r.id === id) ?? { id: '', pid: null, name: id ? '未知' : '', no: '', pos: '', guest: false };
@@ -45,12 +45,12 @@ export function StartSheet({ g }: { g: Game }) {
   const n = g.roster.filter(r => r.pos).length, p = at(g, '投手');
   return <Sheet title="開始比賽" go="開始計時" act={() => {
     if (!first) return ui.toast('請選先攻或後攻'); if (all === '0' && !n) return ui.toast('還沒有人排守位，請先排守位，或選輪流打'); if (!g.roster.length) return ui.toast('名單還沒有人');
-    edit(g, c => ({ status: 'live', moved: false, live: P.begin(c.roster, first === '1', all === '1', Date.now()) }), '比賽開始'); ui.close(); location.hash = `live-${g.id}`; void s;
+    edit(g, c => ({ status: 'live', moved: false, live: P.begin(c.roster, first === '1', all === '1', Date.now()) }), '比賽開始'); ui.close(); open(`live-${g.id}`); void s;
   }}><fieldset><legend>我們先攻還是後攻</legend><div className="chips"><Radio name="st1" v="1" on={first === '1'} set={setFirst}>先攻（先打擊）</Radio><Radio name="st1" v="0" on={first === '0'} set={setFirst}>後攻（先守備）</Radio></div></fieldset>
     <fieldset><legend>誰會打擊</legend><div className="chips"><Radio name="st2" v="0" on={all === '0'} set={setAll}>{`只有先發（${n - (at(g, DH) && p ? 1 : 0)} 人）`}</Radio><Radio name="st2" v="1" on={all === '1'} set={setAll}>{`到場的人輪流打（${g.roster.length} 人）`}</Radio></div></fieldset>
     <p className="note">{p ? `先發投手是${p.name}。` : '還沒安排投手，開始後也可以再排。'}{n < 9 && `目前只有 ${n} 人排了守位。`}</p></Sheet>;
 }
-const useClaims = (id: string) => useList<{ uid: string; nick: string }>(() => query(collection(db, 'games', id, 'claims')), `claims|${id}`);
+const useClaims = (id: string) => { const { tid } = useS().who; return useList<{ uid: string; nick: string }>(() => query(collection(db, 'teams', tid, 'games', id, 'claims')), `claims|${tid}|${id}`); };
 export function Claims({ g }: { g: Game }) {
   const s = useS(), ui = useUi(), c = useClaims(g.id) ?? [], of = (k: string) => c.find(x => x.id === k), left = g.roster.filter(r => !of(r.id)).length, mine = (r: Entry) => +(!!r.pid && s.kids.includes(r.pid));
   const one = (k: string, t: string) => { const x = of(k), me = x?.uid === s.who.uid; return <button key={k} className={me ? 'me' : x ? '' : 'no'} aria-pressed={me} onClick={() => {
@@ -83,7 +83,7 @@ export function BoxView({ g, L }: { g: Game; L: LiveView }) {
     <section><h2>各局比分</h2><Innings g={g} p={p} />{miss !== 0 && <p className="note">有 {Math.abs(miss)} 分和球員的得分記錄對不上，請檢查。</p>}</section>
     <section><h2>打擊</h2><table>{head(['打數', '安打', '打點', '得分', '保送', '三振', '盜壘'])}<tbody>{bats.map(id => { const x = P.tally(p, id); return <tr key={id}><td>{name(id)}</td>{td([x.ab ?? 0, x.h ?? 0, x.rbi ?? 0, x.r ?? 0, (x.bb ?? 0) + (x.hp ?? 0), x.k ?? 0, x.sb ?? 0])}</tr>; })}</tbody></table><p className="dim" style={{ marginTop: 6 }}>保送包含觸身球。「待確認」的打席先不計入打數。</p></section>
     <section><h2>投手</h2><table>{head(['局數', '球數', '好球', '三振', '保送', '安打', '失分'])}<tbody>{pits.map(id => { const x = P.tally(p, id); return <tr key={id}><td>{name(id)}</td>{td([P.ip(x.po), x.pn ?? 0, x.pn ? `${Math.round((x.ps ?? 0) / x.pn * 100)}%` : '–', x.pk ?? 0, x.pbb ?? 0, x.ph ?? 0, x.pr ?? 0])}</tr>; })}{!pits.length && <tr><td colSpan={8}>還沒有投球記錄</td></tr>}</tbody></table></section>
-    <section><h2>逐筆記錄</h2><p className="dim">點打席可以更正結果，例如安打改成失誤。</p><ul className="plays">{(more ? rows : rows.slice(0, 12)).map(e => <li key={e.id} className="row sp"><span>{e.i} 局　{P.text(e, name)}<br /><span className="dim">{e.nick} 記錄</span></span>{e.k === 'ab' && <button onClick={() => ui.open(<FixSheet g={g} L={L} e={e} />)}>{e.res === 'Q' ? '待確認' : '更正'}</button>}</li>)}{!rows.length && <li className="dim">還沒有記錄</li>}</ul>{!more && rows.length > 12 && <button onClick={() => setMore(true)}>看全部 {rows.length} 筆</button>}</section>
+    <section><h2>逐筆記錄</h2>{s.inTeam && <p className="dim">點打席可以更正結果，例如安打改成失誤。</p>}<ul className="plays">{(more ? rows : rows.slice(0, 12)).map(e => <li key={e.id} className="row sp"><span>{e.i} 局　{P.text(e, name)}<br /><span className="dim">{e.nick} 記錄</span></span>{e.k === 'ab' && s.inTeam && <button onClick={() => ui.open(<FixSheet g={g} L={L} e={e} />)}>{e.res === 'Q' ? '待確認' : '更正'}</button>}</li>)}{!rows.length && <li className="dim">還沒有記錄</li>}</ul>{!more && rows.length > 12 && <button onClick={() => setMore(true)}>看全部 {rows.length} 筆</button>}</section>
     {L.skip.length > 0 && <section><details><summary>沒有採用的記錄（{L.skip.length} 筆）</summary><p className="dim">記錄時局面已經不同，多半是別人先記了，所以沒有計算。內容保留在這裡供核對。</p><ul>{L.skip.map(({ e, why }) => <li key={e.id}>{P.evText(e, name)}<br /><span className="dim">{e.nick} 記錄，{why}</span></li>)}</ul></details></section>}</>;
 }
 
@@ -167,9 +167,9 @@ function HalfSheet({ gid }: SheetP) {
 function EndSheet({ gid }: SheetP) {
   const { g, L } = useNow(gid), ui = useUi(), edit = useChangeGame(); if (!L) return <p>讀取中…</p>;
   const q = L.p.log.filter(e => e.res === 'Q').length, none = !L.evs.length;
-  return <Sheet title="結束比賽？" go="結束比賽" red act={() => { edit(g, c => ({ status: 'done', live: { ...c.live!, end: Date.now(), sum: P.summary(L.p, c.roster) } }), '比賽結束'); ui.close(); location.hash = `game-${gid}`; }}>
+  return <Sheet title="結束比賽？" go="結束比賽" red act={() => { edit(g, c => ({ status: 'done', live: { ...c.live!, end: Date.now(), sum: P.summary(L.p, c.roster) } }), '比賽結束'); ui.close(); open(`game-${gid}`); }}>
     <p>比分 {P.sum(L.p.us)} : {P.sum(L.p.them)}。結束後仍可更正打席，或回來繼續記錄。</p>{q > 0 && <p className="note">還有 {q} 個打席待確認。</p>}
-    {none && <div className="note">還沒有任何記錄。如果是按錯，可以<div style={{ marginTop: 8 }}><button type="button" onClick={() => { edit(g, { status: 'set', live: undefined }, '取消開始'); ui.close(); location.hash = `game-${gid}`; }}>回到還沒開始</button></div></div>}</Sheet>;
+    {none && <div className="note">還沒有任何記錄。如果是按錯，可以<div style={{ marginTop: 8 }}><button type="button" onClick={() => { edit(g, { status: 'set', live: undefined }, '取消開始'); ui.close(); open(`game-${gid}`); }}>回到還沒開始</button></div></div>}</Sheet>;
 }
 
 /* ---------- 記錄畫面 ---------- */
@@ -185,7 +185,8 @@ function useAwake() {
 export function LivePage({ id }: { id: string }) {
   const s = useS(), no = useNo(), g = s.games?.find(x => x.id === id), L = useLive(g);
   if (!s.games || (g?.live && !L)) return <p className="loading">讀取中…</p>;
-  if (!g?.live || g.status !== 'live') return <div className="in"><section><h2>{g ? '這場比賽目前沒有在記錄' : '找不到這場比賽'}</h2><p><a href={g ? `#game-${id}` : '#games'}>{g ? '看這場比賽' : '回到所有比賽'}</a></p></section></div>;
+  if (!g?.live || g.status !== 'live') return <div className="in"><section><h2>{g ? '這場比賽目前沒有在記錄' : '找不到這場比賽'}</h2><p><a href={to(g ? `game-${id}` : 'games')}>{g ? '看這場比賽' : '回到所有比賽'}</a></p></section></div>;
+  if (!s.inTeam) return <div className="in"><section><h2>記錄比賽要先登入</h2><p>教練、隊務，以及認領審核通過的家長可以記錄。<a href={to(`game-${id}`)}>先看比賽</a></p></section></div>;
   return <Board g={{ ...g, roster: g.roster.map(r => ({ ...r, no: no(r) })) }} L={L!} />;
 }
 function Board({ g, L }: { g: Game; L: LiveView }) {
@@ -221,7 +222,7 @@ function Board({ g, L }: { g: Game; L: LiveView }) {
     {pit && <><div className="pit"><button className="outk" onClick={() => throwIt('strike', '好球')}>好球</button><button onClick={() => throwIt('ball', '壞球')}>壞球</button><button onClick={() => throwIt('foul', '界外球')}>界外球</button><button className="hit" onClick={() => ui.open(<InPlaySheet gid={g.id} k={k} />)}>打進場</button></div>
       <div className="three"><button onClick={() => throwIt('hbp', '觸身球')}>觸身球</button><button onClick={() => rec('po', {}, '對方跑者出局')}>跑者出局</button><button onClick={() => rec('ra', {}, '對方得 1 分')}>對方得 1 分</button></div></>}
     {tools(<><button className={pit ? 'ghost' : ''} onClick={() => openField('quick')}>換投手</button>{field}{pit && <button className="ghost" onClick={() => ui.open(<CountSheet gid={g.id} rid={pit} />)}>修正球數</button>}</>)}</>;
-  return <><div className="board">{(!net || L.pend > 3) && <div className="sync" role="status">{net ? `正在上傳 ${L.pend} 筆記錄` : `沒有網路，可以繼續記錄${L.pend ? `。${L.pend} 筆等待上傳` : ''}`}</div>}<div className="in"><a href={`#game-${g.id}`}>離開</a><div className="pts num">{P.sum(p.us)} : {P.sum(p.them)}<br /><small>我們　{g.opp}</small></div><div style={{ textAlign: 'right' }}>{p.i} 局{p.bat === p.first ? '上' : '下'}<br /><Clock g={g} /></div></div></div>
+  return <><div className="board">{(!net || L.pend > 3) && <div className="sync" role="status">{net ? `正在上傳 ${L.pend} 筆記錄` : `沒有網路，可以繼續記錄${L.pend ? `。${L.pend} 筆等待上傳` : ''}`}</div>}<div className="in"><a href={to(`game-${g.id}`)}>離開</a><div className="pts num">{P.sum(p.us)} : {P.sum(p.them)}<br /><small>我們　{g.opp}</small></div><div style={{ textAlign: 'right' }}>{p.i} 局{p.bat === p.first ? '上' : '下'}<br /><Clock g={g} /></div></div></div>
     <div className="stage"><div className="in">{main}</div></div>{sel !== null && <Tray g={now} sel={sel} done={done} choose={choose} />}
     <div className="in"><section className="row"><button onClick={() => ui.open(<ScoreSheet gid={g.id} us={p.us} them={p.them} />)}>修正比分</button>{s.isStaff && <button className="red" onClick={() => ui.open(<EndSheet gid={g.id} />)}>結束比賽</button>}</section><BoxView g={g} L={L} /></div></>;
 }

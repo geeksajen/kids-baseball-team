@@ -1,250 +1,202 @@
 rules_version = '2';
 // 權限全部由這個檔案把關。改動後一定要跑 npm test。
+// 公開：球隊、比賽、遮住一個字的球員名單。球員全名、修改紀錄只有該隊的教練、隊務和審核通過的家長看得到。
 service cloud.firestore {
   match /databases/{db}/documents {
     function doc(p) { return path('/databases/' + db + '/documents/' + p); }
     function uid() { return request.auth.uid; }
-    function signed() { return request.auth != null; }
-    function google() { return signed() && request.auth.token.firebase.sign_in_provider == 'google.com'; }
-
-    // 隊務與管理員：staff/{uid} 且使用中
-    function isStaff() { return signed() && exists(doc('staff/' + uid())) && get(doc('staff/' + uid())).data.status == 'active'; }
-    function isAdmin() { return isStaff() && get(doc('staff/' + uid())).data.role == 'admin'; }
-    // 訪客與家庭：裝置存的通行碼必須等於目前的通行碼，所以更換後全部失效
-    function isMember() {
-      return signed() && exists(doc('members/' + uid()))
-        && get(doc('members/' + uid())).data.pass == get(doc('secrets/gate')).data.pass;
-    }
-    function isIn() { return isStaff() || isMember(); }
-    // 建立球隊只能成功一次
-    function setup() { return google() && !exists(doc('public/app')) && existsAfter(doc('public/app')); }
-
-    function hash(code) { return hashing.sha256(code).toHexString().lower(); }
-    // 短碼是否為這位球員目前有效的家庭連結
-    function codeOk(pid, code) {
-      return existsAfter(doc('private/' + pid)) && getAfter(doc('private/' + pid)).data.hash == hash(code);
-    }
-    function isKid(pid) {
-      return exists(doc('members/' + uid() + '/kids/' + pid))
-        && codeOk(pid, get(doc('members/' + uid() + '/kids/' + pid)).data.code);
-    }
-    // 還沒有人認領時，球隊裡的人可以直接認領，同一批寫入會換上新的家庭連結
-    function claiming(pid) {
-      return isMember() && !exists(doc('owners/' + pid)) && existsAfter(doc('owners/' + pid)) && getAfter(doc('owners/' + pid)).data.uid == uid()
-        && get(doc('players/' + pid)).data.status in ['active', 'left'];
-    }
-    function nick() { return isStaff() ? get(doc('staff/' + uid())).data.name : get(doc('members/' + uid())).data.nick; }
+    function google() { return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com'; }
     function text(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
-    function newPlayer(pid) { return !exists(doc('players/' + pid)) && existsAfter(doc('players/' + pid)); }
+    function nick() { return get(doc('users/' + uid())).data.nick; }
 
+    // 舊版只有一支球隊，資料還沒搬到 teams 之前，沿用舊版的管理員
+    function moved() { return exists(doc('public/moved')); }
+    function oldAdmin() { return !moved() && exists(doc('staff/' + uid())) && get(doc('staff/' + uid())).data.role == 'admin' && get(doc('staff/' + uid())).data.status == 'active'; }
+    function isAdmin() { return google() && (exists(doc('admins/' + uid())) || oldAdmin()); }
+    function moving() { return isAdmin() && !moved(); }
+    // 教練或隊務，只管得到自己的球隊；管理員管得到所有球隊
+    function isStaff(t) { return google() && (isAdmin() || (exists(doc('teams/' + t + '/staff/' + uid())) && get(doc('teams/' + t + '/staff/' + uid())).data.status == 'active')); }
+    function isIn(t) { return isStaff(t) || (google() && exists(doc('teams/' + t + '/parents/' + uid()))); }
+
+    // 規則的版本記號。網站用「讀得到」判斷主控台上的規則已經更新；改架構時換號碼
+    match /public/v5 { allow get: if true; }
+    // 第一位登入的人成為管理員，只能成功一次
     match /public/app {
       allow get: if true;
-      allow create: if google() && !exists(doc('public/app'))
-        && request.resource.data.keys().hasOnly(['at'])
-        && getAfter(doc('staff/' + uid())).data.role == 'admin'
-        && existsAfter(doc('team/main')) && existsAfter(doc('secrets/gate'));
+      allow create: if google() && !exists(doc('public/app')) && request.resource.data.keys().hasOnly(['at'])
+        && existsAfter(doc('admins/' + uid())) && existsAfter(doc('public/moved'));
     }
-
-    // 規則的版本記號。網站用「讀得到」判斷主控台上的規則已經更新；增加新資料時改號碼
-    match /public/v2 { allow get: if true; }
-
-    // 聯盟賽程的網址。抓賽程的排程沒有登入，所以公開可讀；只能填聯盟網站
+    match /public/moved {
+      allow get: if true;
+      allow create: if google() && request.resource.data.keys().hasOnly(['at']) && (isAdmin() || !exists(doc('public/app')));
+    }
+    // 聯盟賽程的網址，所有球隊共用。抓賽程的排程沒有登入，所以公開可讀；只能填聯盟網站
     match /public/league {
       allow get: if true;
       allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['url']) && text(request.resource.data.url, 1, 300)
         && request.resource.data.url.matches('^https://www[.]xn--zqsx34b[.]net/[A-Za-z0-9%/._~-]*$');
     }
-    // 我們是哪一隊，只有球隊的人看得到
-    match /league/main {
-      allow get: if isIn();
-      allow delete: if isAdmin();
-      allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['team', 'lead']) && text(request.resource.data.team, 1, 20)
-        && request.resource.data.lead is int && request.resource.data.lead >= 0 && request.resource.data.lead <= 180;
+
+    match /admins/{id} {
+      function ok(a) { return a.keys().hasOnly(['name']) && text(a.name, 1, 12); }
+      allow get: if google() && (id == uid() || isAdmin());
+      allow list: if isAdmin();
+      allow create: if ok(request.resource.data) && ((google() && id == uid() && !exists(doc('public/app')) && existsAfter(doc('public/app'))) || (isAdmin() && (exists(doc('users/' + id)) || !moved())));
+      allow update: if isAdmin() && ok(request.resource.data);
+      // 不能移除自己，所以永遠至少有一位管理員
+      allow delete: if isAdmin() && id != uid();
+    }
+    match /users/{id} {
+      allow get, delete: if google() && id == uid();
+      allow create, update: if google() && id == uid() && request.resource.data.keys().hasOnly(['nick']) && text(request.resource.data.nick, 1, 12);
     }
 
-    match /public/v3 { allow get: if true; }
-    match /public/v4 { allow get: if true; }
-
-    match /team/main {
+    match /teams/{tid} {
       function ok(t) {
-        return t.keys().hasOnly(['name', 'mins', 'need']) && text(t.name, 1, 20)
+        return t.keys().hasOnly(['name', 'mins', 'need', 'hide', 'at']) && text(t.name, 1, 20) && t.hide is bool && t.at is timestamp
           && t.mins is int && t.mins >= 10 && t.mins <= 300 && t.need is int && t.need >= 1 && t.need <= 30;
       }
-      allow get: if isIn();
-      allow create: if setup() && ok(request.resource.data);
-      allow update: if isAdmin() && ok(request.resource.data);
-    }
+      allow get, list: if true;
+      allow create: if ok(request.resource.data) && (isAdmin() || (google() && !exists(doc('public/app')) && existsAfter(doc('admins/' + uid()))));
+      allow update: if ok(request.resource.data) && isStaff(tid) && request.resource.data.at == resource.data.at && (isAdmin() || request.resource.data.hide == resource.data.hide);
 
-    match /secrets/gate {
-      function ok(s) { return s.keys().hasOnly(['pass']) && s.pass.matches('^[A-HJKMNP-Z2-9]{8}$'); }
-      // 家庭與訪客只能查自己裝置存的那一份，更換時才不會跟著看到新的
-      allow get: if isStaff();
-      allow create: if setup() && ok(request.resource.data);
-      allow update: if isAdmin() && ok(request.resource.data);
-    }
+      // 只在搬移舊資料時開放
+      match /{rest=**} { allow create, update: if moving(); }
 
-    match /staff/{id} {
-      function ok(s) {
-        return s.keys().hasOnly(['name', 'role', 'title', 'status']) && text(s.name, 1, 12) && text(s.title, 0, 8)
-          && s.role in ['admin', 'staff'] && s.status in ['active', 'off'];
+      // 公開的球員名單，名字已經遮住一個字
+      match /pub/roster {
+        allow get: if true;
+        allow create, update: if isStaff(tid) && request.resource.data.keys().hasOnly(['m']) && request.resource.data.m is map;
       }
-      allow get: if signed() && (id == uid() || isStaff());
-      allow list: if isStaff();
-      allow create: if ok(request.resource.data) && (
-        (setup() && id == uid() && request.resource.data.role == 'admin' && request.resource.data.status == 'active')
-        || (isAdmin() && id != uid() && exists(doc('requests/' + id))));
-      // 不能改自己的身分，所以永遠至少有一位管理員
-      allow update: if ok(request.resource.data) && (
-        (isAdmin() && id != uid())
-        || (isStaff() && id == uid() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'title'])));
-    }
+      match /conf/league {
+        allow get: if true;
+        allow delete: if isStaff(tid);
+        allow create, update: if isStaff(tid) && request.resource.data.keys().hasOnly(['team', 'lead']) && text(request.resource.data.team, 1, 20)
+          && request.resource.data.lead is int && request.resource.data.lead >= 0 && request.resource.data.lead <= 180;
+      }
 
-    match /requests/{id} {
-      allow get, delete: if signed() && (id == uid() || isAdmin());
-      allow list: if isAdmin();
-      allow create, update: if google() && id == uid() && isMember()
-        && request.resource.data.keys().hasOnly(['name', 'at']) && text(request.resource.data.name, 1, 12)
-        && request.resource.data.at == request.time;
-    }
+      match /staff/{id} {
+        function ok(s) { return s.keys().hasOnly(['name', 'title', 'status']) && text(s.name, 1, 12) && s.title in ['教練', '隊務'] && s.status in ['active', 'off']; }
+        allow get: if google() && (id == uid() || isStaff(tid));
+        allow list: if isStaff(tid);
+        allow create: if isAdmin() && ok(request.resource.data) && (exists(doc('teams/' + tid + '/asks/' + id + '_coach')) || id == uid());
+        allow update: if isAdmin() && ok(request.resource.data);
+        allow delete: if isAdmin();
+      }
+      // 審核通過的家長和孩子。教練或管理員核准申請時寫入
+      match /parents/{id} {
+        function ok(p) { return p.keys().hasOnly(['nick', 'kids']) && text(p.nick, 1, 12) && p.kids is list && p.kids.size() >= 1 && p.kids.size() <= 10; }
+        allow get: if google() && (id == uid() || isStaff(tid));
+        allow list: if isStaff(tid);
+        allow create, update: if isStaff(tid) && ok(request.resource.data);
+        allow delete: if isStaff(tid) || (google() && id == uid());
+      }
+      // 申請：pid 是空的代表申請當教練，由管理員審核；其他是認領小孩，由教練審核
+      match /asks/{id} {
+        allow get, list: if google() && (resource.data.uid == uid() || isStaff(tid));
+        allow create: if google() && request.resource.data.keys().hasOnly(['uid', 'nick', 'pid', 'at'])
+          && request.resource.data.uid == uid() && request.resource.data.nick == nick() && request.resource.data.at == request.time
+          && ((request.resource.data.pid == '' && id == uid() + '_coach')
+            || (id == uid() + '_' + request.resource.data.pid && get(doc('teams/' + tid + '/players/' + request.resource.data.pid)).data.status in ['active', 'left']));
+        allow delete: if google() && (resource.data.uid == uid() || isAdmin() || (isStaff(tid) && resource.data.pid != ''));
+      }
 
-    match /members/{id} {
-      allow get, delete: if signed() && id == uid();
-      allow create, update: if signed() && id == uid()
-        && request.resource.data.keys().hasOnly(['nick', 'pass']) && text(request.resource.data.nick, 1, 12)
-        && request.resource.data.pass == get(doc('secrets/gate')).data.pass;
+      match /players/{pid} {
+        function ok(p) {
+          return p.keys().hasOnly(['name', 'no', 'school', 'grade', 'throws', 'bats', 'pos', 'type', 'status', 'isNew', 'at', 'upd', 'rev'])
+            && text(p.name, 1, 10) && p.no.matches('^[0-9]{0,3}$')
+            && (p.school in ['國小', '國中'] || (p.school == '' && p.type == 'guest')) && text(p.grade, 0, 4)
+            && p.throws in ['', '右', '左', '左右'] && p.bats in ['', '右', '左', '左右']
+            && p.pos is list && p.pos.hasOnly(['投手', '捕手', '一壘', '二壘', '三壘', '游擊', '左外野', '中外野', '右外野']) && p.pos.size() <= 9
+            && p.type in ['team', 'guest'] && p.status in ['active', 'left', 'hidden']
+            && p.isNew is bool && p.at is timestamp && p.upd == request.time && text(p.rev, 10, 40);
+        }
+        // 每次修改都必須附上一筆內容相符的修改紀錄
+        function logged(before) {
+          let id = 'teams/' + tid + '/log/' + request.resource.data.rev;
+          let l = getAfter(doc(id)).data;
+          return !exists(doc(id)) && l.uid == uid() && l.pid == pid && l.before == before && l.after == request.resource.data;
+        }
+        allow get, list: if isStaff(tid) || (isIn(tid) && resource.data.status in ['active', 'left']);
+        allow create: if isStaff(tid) && ok(request.resource.data) && logged(null) && request.resource.data.at == request.time;
+        allow update: if isStaff(tid) && ok(request.resource.data) && logged(resource.data) && request.resource.data.at == resource.data.at;
+        allow delete: if isStaff(tid);
+      }
 
-      match /kids/{pid} {
-        allow read, delete: if signed() && id == uid();
-        allow create, update: if signed() && id == uid() && isIn()
-          && request.resource.data.keys().hasOnly(['code']) && text(request.resource.data.code, 8, 8)
-          && codeOk(pid, request.resource.data.code);
+      match /log/{id} {
+        allow read: if isStaff(tid);
+        allow create: if isStaff(tid) && request.resource.data.keys().hasOnly(['uid', 'nick', 'at', 'what', 'pid', 'gid', 'pids', 'before', 'after'])
+          && request.resource.data.uid == uid() && request.resource.data.nick == nick()
+          && request.resource.data.at == request.time && text(request.resource.data.what, 1, 60);
+        // 只有永久刪除球員時，才能清掉含有該球員資料的紀錄
+        allow delete: if isStaff(tid) && ('gid' in resource.data ? purging(resource.data.pids) : !existsAfter(doc('teams/' + tid + '/players/' + resource.data.pid)));
+        function purging(pids) {
+          let pid = get(doc('teams/' + tid + '/purge/' + uid())).data.pid;
+          return pid in pids && !exists(doc('teams/' + tid + '/players/' + pid));
+        }
+      }
+      // 永久刪除的進行記號：中途斷線時，下次開啟會繼續把名單和紀錄清乾淨
+      match /purge/{id} {
+        allow read, delete: if isStaff(tid) && id == uid();
+        allow create, update: if isStaff(tid) && id == uid() && request.resource.data.keys().hasOnly(['pid'])
+          && !existsAfter(doc('teams/' + tid + '/players/' + request.resource.data.pid));
+      }
+      // 名單上的稱呼對應到哪些球員，只有教練和隊務需要
+      match /aliases/main {
+        allow get: if isStaff(tid);
+        allow create, update: if isStaff(tid) && request.resource.data.keys().hasOnly(['map']) && request.resource.data.map is map;
+      }
+
+      match /games/{gid} {
+        function ok(g) {
+          return g.keys().hasOnly(['date', 'time', 'meet', 'opp', 'venue', 'type', 'side', 'mins', 'need', 'note', 'status', 'moved', 'roster', 'pids', 'at', 'rev', 'lg', 'live'])
+            && (!('live' in g) || (g.live is map && g.live.keys().hasOnly(['first', 'all', 't0', 'end', 'order', 'pos', 'sum']) && g.live.order is list && g.live.order.size() <= 40 && g.live.pos is map))
+            && (g.status != 'live' || 'live' in g)
+            && (!('lg' in g) || (g.lg is map && g.lg.keys().hasOnly(['season', 'no', 'date', 'time', 'venue', 'opp', 'us', 'them'])))
+            && g.date.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]$') && g.time.matches('^[0-2][0-9]:[0-5][0-9]$') && g.meet.matches('^([0-2][0-9]:[0-5][0-9])?$')
+            && text(g.opp, 1, 20) && text(g.venue, 1, 30) && text(g.note, 0, 60)
+            && g.type in ['友誼賽', '聯賽', '盃賽', '隊內練習賽'] && g.side in ['未定', '主場（後攻）', '客場（先攻）']
+            && g.mins is int && g.mins >= 10 && g.mins <= 300 && g.need is int && g.need >= 1 && g.need <= 30
+            && g.status in ['draft', 'set', 'live', 'done', 'cancel'] && g.moved is bool
+            && g.roster is list && g.roster.size() <= 40 && g.pids is list && g.pids.size() <= 40
+            && g.at is timestamp && text(g.rev, 10, 40);
+        }
+        function logged(before) {
+          let id = 'teams/' + tid + '/log/' + request.resource.data.rev;
+          let l = getAfter(doc(id)).data;
+          return !exists(doc(id)) && l.uid == uid() && l.gid == gid && l.before == before && l.after == request.resource.data
+            && l.pids.hasAll(request.resource.data.pids) && (before == null || l.pids.hasAll(before.pids));
+        }
+        allow get, list: if true;
+        allow create: if isStaff(tid) && ok(request.resource.data) && logged(null);
+        allow update: if isStaff(tid) && ok(request.resource.data) && request.resource.data.at == resource.data.at && logged(resource.data);
+        // 比賽不能刪除，只能取消
+
+        // 比賽中的記錄：教練、隊務和審核通過的家長能新增，寫入後任何人都不能改或刪，更正也是新增一筆。
+        // 結束後仍可寫入，離線的手機才能把記錄補傳上來。內容公開，所以稱呼也是遮住的
+        match /ev/{id} {
+          function here() { return 'teams/' + tid + '/games/' + gid; }
+          function own() { return isStaff(tid) || get(doc(here() + '/ev/' + request.resource.data.x.t)).data.uid == uid(); }
+          allow get, list: if true;
+          allow create: if isIn(tid) && get(doc(here())).data.status in ['live', 'done'] && 'live' in get(doc(here())).data
+            && request.resource.data.keys().hasOnly(['k', 'uid', 'nick', 't', 'ts', 'x'])
+            && request.resource.data.uid == uid() && text(request.resource.data.nick, 1, 12) && request.resource.data.ts == request.time && request.resource.data.t is int
+            && request.resource.data.x is map && request.resource.data.x.size() <= 8
+            && (request.resource.data.k in ['ab', 'run', 'p', 'ra', 'po', 'half', 'sub', 'join', 'count', 'score', 'ask']
+              || (request.resource.data.k in ['undo', 'fix'] && own()) || (request.resource.data.k == 'no' && isStaff(tid)));
+        }
+        // 誰負責記哪位球員：先到先得，自己或隊務可以取消
+        match /claims/{key} {
+          allow get, list: if true;
+          allow create: if isIn(tid) && request.resource.data.keys().hasOnly(['uid', 'nick']) && request.resource.data.uid == uid() && text(request.resource.data.nick, 1, 12);
+          allow delete: if isStaff(tid) || (isIn(tid) && resource.data.uid == uid());
+        }
       }
     }
 
-    // 用短碼的雜湊值找球員；不能列出，所以沒有短碼就找不到
-    match /links/{h} {
-      allow get: if isIn();
-      allow create: if isIn() && request.resource.data.keys().hasOnly(['pid'])
-        && getAfter(doc('private/' + request.resource.data.pid)).data.hash == h
-        && (isStaff() || newPlayer(request.resource.data.pid) || claiming(request.resource.data.pid));
-      allow delete: if isStaff();
-    }
-
-    match /private/{pid} {
-      function ok(p) { return p.keys().hasOnly(['hash']) && p.hash.matches('^[0-9a-f]{64}$'); }
-      allow get: if isStaff();
-      allow create: if isIn() && ok(request.resource.data) && newPlayer(pid);
-      allow update: if ok(request.resource.data) && (isStaff() || claiming(pid));
-      allow delete: if isAdmin();
-    }
-
-    // 哪些球員已經有家長認領。先到先得，不能蓋掉別人的；隊務可以取消
-    match /owners/{pid} {
-      allow get, list: if isIn();
-      allow create: if isIn() && request.resource.data.keys().hasOnly(['uid', 'nick', 'at']) && request.resource.data.uid == uid()
-        && request.resource.data.nick == nick() && request.resource.data.at == request.time
-        && codeOk(pid, getAfter(doc('members/' + uid() + '/kids/' + pid)).data.code);
-      allow delete: if isStaff() || (signed() && resource.data.uid == uid());
-    }
-
-    match /players/{pid} {
-      function ok(p) {
-        return p.keys().hasOnly(['name', 'no', 'school', 'grade', 'throws', 'bats', 'pos', 'type', 'status', 'isNew', 'at', 'upd', 'rev'])
-          && text(p.name, 1, 10) && p.no.matches('^[0-9]{0,3}$')
-          && (p.school in ['國小', '國中'] || (p.school == '' && p.type == 'guest')) && text(p.grade, 0, 4)
-          && p.throws in ['', '右', '左', '左右'] && p.bats in ['', '右', '左', '左右']
-          && p.pos is list && p.pos.hasOnly(['投手', '捕手', '一壘', '二壘', '三壘', '游擊', '左外野', '中外野', '右外野']) && p.pos.size() <= 9
-          && p.type in ['team', 'guest'] && p.status in ['active', 'left', 'hidden']
-          && p.isNew is bool && p.at is timestamp && p.upd == request.time && text(p.rev, 10, 40);
-      }
-      // 每次修改都必須附上一筆內容相符的修改紀錄
-      function logged(before) {
-        let id = 'log/' + request.resource.data.rev;
-        let l = getAfter(doc(id)).data;
-        return !exists(doc(id)) && l.uid == uid() && l.pid == pid && l.before == before && l.after == request.resource.data;
-      }
-      allow get, list: if isStaff() || (isMember() && resource.data.status in ['active', 'left']);
-      allow create: if isIn() && ok(request.resource.data) && logged(null) && request.resource.data.at == request.time
-        && existsAfter(doc('private/' + pid))
-        && (isStaff() || (request.resource.data.type == 'team' && request.resource.data.status == 'active' && request.resource.data.isNew));
-      allow update: if ok(request.resource.data) && logged(resource.data) && request.resource.data.at == resource.data.at
-        && (isStaff() || (isIn() && isKid(pid)
-          && resource.data.status in ['active', 'left'] && request.resource.data.status in ['active', 'left']
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['type', 'isNew'])));
-      allow delete: if isAdmin() && !existsAfter(doc('private/' + pid));
-    }
-
-    match /log/{id} {
-      allow read: if isStaff();
-      allow create: if isIn() && request.resource.data.keys().hasOnly(['uid', 'nick', 'at', 'what', 'pid', 'gid', 'pids', 'before', 'after'])
-        && request.resource.data.uid == uid() && request.resource.data.nick == nick()
-        && request.resource.data.at == request.time && text(request.resource.data.what, 1, 60)
-        && (isStaff() || getAfter(doc('players/' + request.resource.data.pid)).data.rev == id
-          || (request.resource.data.before == null && request.resource.data.after == null && claiming(request.resource.data.pid)));
-      // 只有永久刪除球員時，才能清掉含有該球員資料的紀錄
-      allow delete: if isAdmin() && ('gid' in resource.data ? purging(resource.data.pids) : !existsAfter(doc('players/' + resource.data.pid)));
-      function purging(pids) {
-        let pid = get(doc('purge/' + uid())).data.pid;
-        return pid in pids && !exists(doc('players/' + pid));
-      }
-    }
-
-    // 永久刪除的進行記號：中途斷線時，下次開啟會繼續把名單和紀錄清乾淨
-    match /purge/{id} {
-      allow read, delete: if isAdmin() && id == uid();
-      allow create, update: if isAdmin() && id == uid() && request.resource.data.keys().hasOnly(['pid'])
-        && !existsAfter(doc('players/' + request.resource.data.pid));
-    }
-
-    // 接龍稱呼對應到哪些球員，只有隊務需要
-    match /aliases/main {
-      allow get: if isStaff();
-      allow create, update: if isStaff() && request.resource.data.keys().hasOnly(['map']) && request.resource.data.map is map;
-    }
-
-    match /games/{gid} {
-      function ok(g) {
-        return g.keys().hasOnly(['date', 'time', 'meet', 'opp', 'venue', 'type', 'side', 'mins', 'need', 'note', 'status', 'moved', 'roster', 'pids', 'at', 'rev', 'lg', 'live'])
-          && (!('live' in g) || (g.live is map && g.live.keys().hasOnly(['first', 'all', 't0', 'end', 'order', 'pos', 'sum']) && g.live.order is list && g.live.order.size() <= 40 && g.live.pos is map))
-          && (g.status != 'live' || 'live' in g)
-          && (!('lg' in g) || (g.lg is map && g.lg.keys().hasOnly(['season', 'no', 'date', 'time', 'venue', 'opp', 'us', 'them'])))
-          && g.date.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]$') && g.time.matches('^[0-2][0-9]:[0-5][0-9]$') && g.meet.matches('^([0-2][0-9]:[0-5][0-9])?$')
-          && text(g.opp, 1, 20) && text(g.venue, 1, 30) && text(g.note, 0, 60)
-          && g.type in ['友誼賽', '聯賽', '盃賽', '隊內練習賽'] && g.side in ['未定', '主場（後攻）', '客場（先攻）']
-          && g.mins is int && g.mins >= 10 && g.mins <= 300 && g.need is int && g.need >= 1 && g.need <= 30
-          && g.status in ['draft', 'set', 'live', 'done', 'cancel'] && g.moved is bool
-          && g.roster is list && g.roster.size() <= 40 && g.pids is list && g.pids.size() <= 40
-          && g.at is timestamp && text(g.rev, 10, 40);
-      }
-      function logged(before) {
-        let id = 'log/' + request.resource.data.rev;
-        let l = getAfter(doc(id)).data;
-        return !exists(doc(id)) && l.uid == uid() && l.gid == gid && l.before == before && l.after == request.resource.data
-          && l.pids.hasAll(request.resource.data.pids) && (before == null || l.pids.hasAll(before.pids));
-      }
-      allow get, list: if isIn();
-      allow create: if isStaff() && ok(request.resource.data) && logged(null);
-      allow update: if isStaff() && ok(request.resource.data) && request.resource.data.at == resource.data.at && logged(resource.data);
-      // 比賽不能刪除，只能取消
-
-      // 比賽中的記錄：進得了球隊的人都能新增，寫入後任何人都不能改或刪，更正也是新增一筆。
-      // 結束後仍可寫入，離線的手機才能把記錄補傳上來
-      match /ev/{id} {
-        function own() { return isStaff() || get(doc('games/' + gid + '/ev/' + request.resource.data.x.t)).data.uid == uid(); }
-        allow get, list: if isIn();
-        allow create: if isIn() && get(doc('games/' + gid)).data.status in ['live', 'done'] && 'live' in get(doc('games/' + gid)).data
-          && request.resource.data.keys().hasOnly(['k', 'uid', 'nick', 't', 'ts', 'x'])
-          && request.resource.data.uid == uid() && request.resource.data.nick == nick() && request.resource.data.ts == request.time && request.resource.data.t is int
-          && request.resource.data.x is map && request.resource.data.x.size() <= 8
-          && (request.resource.data.k in ['ab', 'run', 'p', 'ra', 'po', 'half', 'sub', 'join', 'count', 'score', 'ask']
-            || (request.resource.data.k in ['undo', 'fix'] && own()) || (request.resource.data.k == 'no' && isStaff()));
-      }
-      // 認領：先到先得，自己或隊務可以取消
-      match /claims/{key} {
-        allow get, list: if isIn();
-        allow create: if isIn() && request.resource.data.keys().hasOnly(['uid', 'nick']) && request.resource.data.uid == uid() && request.resource.data.nick == nick();
-        allow delete: if isStaff() || (isIn() && resource.data.uid == uid());
-      }
+    // 舊版的資料：只有管理員能讀來搬移，搬完後可以刪除，不能再寫入
+    match /{old}/{rest=**} {
+      allow read, delete: if isAdmin() && old in ['team', 'secrets', 'staff', 'requests', 'members', 'links', 'private', 'owners', 'players', 'log', 'purge', 'aliases', 'league', 'games'];
     }
   }
 }

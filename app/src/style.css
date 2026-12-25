@@ -62,7 +62,6 @@ li>button.plain{all:unset;box-sizing:border-box;cursor:pointer;width:100%;displa
 .hero .card svg{width:100%;max-width:none}
 .hero .solo{grid-template-columns:minmax(0,1fr)}
 @media(min-width:800px){.card{grid-template-columns:200px minmax(0,1fr)}}
-nav .in{grid-template-columns:repeat(3,1fr)}
 .code{font-size:30px;letter-spacing:3px;user-select:all}
 b.warn{color:var(--red)}
 .hero .tag{color:var(--ink)}
@@ -119,3 +118,5 @@ table{border-collapse:collapse;width:100%;font-size:14px;margin-top:10px}th,td{b
 body.onlive nav{display:none}body.picking .board{position:static}body.onlive{padding-bottom:24px}body.onlive.picking{padding-bottom:70vh}
 @media(min-width:800px){.stage .in{max-width:620px}}
 .board .sync{background:#ffd84d;color:#17201a;text-align:center;font-weight:700;font-size:14px;padding:4px}.big2{font-size:22px}.num-in{width:100%;position:static!important;opacity:1!important;height:44px!important}
+
+.teams .item{display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit;min-height:60px;font-size:19px}.teams .item span:last-child{margin-left:auto}

@@ -15,7 +15,7 @@ const page = (rows: string) => `<html><div data-code="${'<p>別的嵌入</p>'.re
 const ROWS = row("<td rowspan='3'>11/14(六)</td>", '1', '8:00', '藍鯨隊', '3', '黑熊隊', '10', '甲球場', '原8/22') + row('', '2', '09:30', "<div><table cellpadding='0'><tr><td>黑熊隊</td></tr></table></div>", '5', '飛鷹 &amp; 友', '5') + row('', '3', '11:00', '藍鯨隊', '', '飛鷹 &amp; 友', '')
   + row('<td>12/26(六)</td>', 'G1', '8:00', '黑熊隊', '', '藍鯨隊', '', '乙球場') + row('<td></td>', 'G2', '14:00', '黑熊隊', '', '飛鷹 &amp; 友', '') + row('<td>1/9(六)</td>', 'G3', '8:00', '藍鯨隊', '', '黑熊隊', '') + row('<td>待定</td>', 'G4', '', '藍鯨隊', '', '黑熊隊', '');
 const load = (rows = ROWS) => readSchedule({ url: LEAGUE_URL, ...readPage(page(rows)), checked: '2026-12-01T00:00:00Z', error: '' })!;
-const T = { name: '範例隊', mins: 90, need: 9 }, C: League = { team: '黑熊隊', lead: 45 }, NOW = '2026-12-01';
+const T = { name: '範例隊', mins: 90, need: 9, hide: false }, C: League = { team: '黑熊隊', lead: 45 }, NOW = '2026-12-01';
 const run = (d: Schedule, games: Game[] = [], c = C) => plan(d, c, T, games, NOW);
 const swap = (d: Schedule, no: string, x: object): Schedule => ({ ...d, games: d.games.map(g => g.no === no ? { ...g, ...x } : g) });
 
@@ -55,24 +55,23 @@ describe('比對', () => {
 });
 
 describe('寫入與權限', () => {
-  let env: RulesTestEnvironment, pass: string;
+  let env: RulesTestEnvironment, tid: string;
   const as = (id: string, p: 'google.com' | 'anonymous') => env.authenticatedContext(id, { firebase: { sign_in_provider: p, identities: {} } }).firestore() as unknown as Firestore;
-  const boss = { uid: 'boss', nick: '管理員' }, B = () => as('boss', 'google.com'), M = () => as('mom', 'anonymous');
+  const boss = { uid: 'boss', nick: '管理員', tid: '' }, mom = { uid: 'mom', nick: '媽媽', tid: '' }, B = () => as('boss', 'google.com'), M = () => as('mom', 'google.com');
   beforeAll(async () => { env = await initializeTestEnvironment({ projectId: 'demo-league', firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 } }); });
   afterAll(() => env.cleanup());
-  beforeEach(async () => { await env.clearFirestore(); pass = await ops.createTeam(B(), 'boss', T, '管理員'); await ops.join(M(), 'mom', '媽媽', pass); });
-  const games = async () => (await getDocs(collection(B(), 'games'))).docs.map(d => ({ id: d.id, ...d.data() }) as Game);
+  beforeEach(async () => { await env.clearFirestore(); tid = boss.tid = mom.tid = await ops.setup(B(), 'boss', '管理員', T.name); await ops.setNick(M(), 'mom', '媽媽'); });
+  const games = async () => (await getDocs(collection(B(), 'teams', tid, 'games'))).docs.map(d => ({ id: d.id, ...d.data() }) as Game);
   test('匯入、重複執行、改期', async () => {
     const db = B(); expect(await ops.syncLeague(db, boss, load(), C, T)).toBe(5); expect(await ops.syncLeague(db, boss, load(), C, T)).toBe(0); expect(await games()).toHaveLength(5);
     expect(await ops.syncLeague(db, boss, swap(load(), 'G1', { venue: '丙球場' }), C, T)).toBe(1); expect((await games()).find(g => g.lg!.no === 'G1')!.venue).toBe('丙球場');
   });
   test('兩支手機同時匯入也不會重複', async () => { await Promise.allSettled([ops.syncLeague(B(), boss, load(), C, T), ops.syncLeague(B(), boss, load(), C, T)]); await ops.syncLeague(B(), boss, load(), C, T); expect(await games()).toHaveLength(5); });
-  test('只有管理員能設定；網址公開，隊伍不公開', async () => {
-    await assertFails(ops.setLeague(M(), LEAGUE_URL, C)); await assertSucceeds(ops.setLeague(B(), LEAGUE_URL, C));
-    const out = env.unauthenticatedContext().firestore() as unknown as Firestore;
-    await assertSucceeds(getDoc(doc(out, 'public/league'))); await assertFails(getDoc(doc(out, 'league/main'))); await assertSucceeds(getDoc(doc(M(), 'league/main')));
-    await assertFails(ops.syncLeague(M(), { uid: 'mom', nick: '媽媽' }, load(), C, T)); await assertFails(deleteDoc(doc(M(), 'league/main')));
+  test('網址只有管理員能改，家長不能設定隊伍；沒登入也看得到', async () => {
+    const out = env.unauthenticatedContext().firestore() as unknown as Firestore, conf = (db: Firestore) => doc(db, 'teams', tid, 'conf/league');
+    await assertFails(ops.setLeagueUrl(M(), LEAGUE_URL)); await assertSucceeds(ops.setLeagueUrl(B(), LEAGUE_URL)); await assertFails(ops.setLeague(M(), mom, C)); await assertSucceeds(ops.setLeague(B(), boss, C));
+    await assertSucceeds(getDoc(doc(out, 'public/league'))); await assertSucceeds(getDoc(conf(out))); await assertFails(ops.syncLeague(M(), mom, load(), C, T)); await assertFails(deleteDoc(conf(M())));
     for (const url of ['https://example.com/', 'http://www.xn--zqsx34b.net/', 'https://www.xn--zqsx34b.net/a b', `${HOST}?x=<`]) await assertFails(setDoc(doc(B(), 'public/league'), { url }));
-    await assertFails(setDoc(doc(B(), 'public/league'), { url: LEAGUE_URL, team: '黑熊隊' })); await assertSucceeds(ops.setLeague(B(), LEAGUE_URL, null));
+    await assertFails(setDoc(doc(B(), 'public/league'), { url: LEAGUE_URL, team: '黑熊隊' })); await assertSucceeds(ops.setLeague(B(), boss, null));
   });
 });

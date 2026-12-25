@@ -3,8 +3,8 @@ const vite = require('node:path').join(__dirname, '../node_modules/vite/bin/vite
 const kit = require('./kit.cjs');
 (async () => {
   execFileSync(process.execPath, [vite, 'build', '--outDir', 'dist-e2e', '--logLevel', 'error'], { env: { ...process.env, VITE_EMULATOR: '1' }, stdio: 'inherit' });
-  // 各段共用同一個模擬器，所以依序執行
-  const only = process.env.ONLY; let bad = 0;
-  for (const [n, port] of [['players', 4179], ['games', 4180], ['league', 4182], ['live', 4183], ['import', 4184], ['link', 4185]]) if (!only || only === n) bad += await kit(n, port, require(`./${n}.cjs`));
+  // 每一段用自己的專案，資料互不影響，所以同時跑三段
+  const only = process.env.ONLY, todo = [['players', 4179], ['games', 4180], ['live', 4183], ['import', 4184], ['league', 4182], ['migrate', 4185]].filter(x => !only || only.split(',').includes(x[0])); let bad = 0;
+  await Promise.all([1, 2, 3].map(async () => { for (let x; (x = todo.shift());) bad += await kit(...x, require(`./${x[0]}.cjs`)); }));
   process.exit(bad ? 1 : 0);
 })();

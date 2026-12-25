@@ -15,10 +15,11 @@ function LeagueSheet() {
   const feed = L.feed && cleanUrl(url) === L.feed.url ? L.feed : null, list = feed ? teams(feed) : [], like = list.find(t => t === s.team!.name || s.team!.name.includes(t) || t.includes(s.team!.name)) ?? '', pick = list.includes(team) ? team : like;
   return <Sheet title="聯盟賽程自動同步" go={list.length ? '開始同步' : '儲存網址'} act={async () => {
     const u = cleanUrl(url); if (!u) return ui.toast('請貼上武士聯盟網站的賽程網址');
-    if (!list.length) { await ops.setLeague(db, u, L.conf); return ui.toast('網址已儲存，抓到賽程後再回來選隊伍'); }
+    if (u !== L.url) { if (!s.isAdmin) return ui.toast('請管理員先設定賽程網址'); await ops.setLeagueUrl(db, u); }
+    if (!list.length) return ui.toast('網址已儲存，抓到賽程後再回來選隊伍');
     if (!pick) return ui.toast('請選你們的隊伍');
-    await ops.setLeague(db, u, { team: pick, lead }); ui.close(); ui.toast('已開始同步，比賽會自動出現');
-  }}><Field label="賽程網址"><textarea rows={3} value={url} onChange={e => setUrl(e.target.value)} /></Field>
+    await ops.setLeague(db, s.who, { team: pick, lead }); ui.close(); ui.toast('已開始同步，比賽會自動出現');
+  }}>{s.isAdmin && <Field label="賽程網址（所有球隊共用）"><textarea rows={3} value={url} onChange={e => setUrl(e.target.value)} /></Field>}
     {list.length ? <><p className="note sum">{feed!.title}</p><fieldset><legend>你們是哪一隊</legend><div className="chips">{list.map(t => <label key={t}><input type="radio" name="lteam" checked={t === pick} onChange={() => setTeam(t)} /><span>{t}</span></label>)}</div></fieldset>
       <fieldset><legend>新比賽的集合時間</legend><div className="chips">{LEADS.map(([v, t]) => <label key={v}><input type="radio" name="llead" checked={v === lead} onChange={() => setLead(v)} /><span>{t}</span></label>)}</div></fieldset></>
       : <p className="note">這個網址的賽程還沒抓回來。先按「儲存網址」，系統每 3 小時會抓一次，之後再回來選隊伍。</p>}</Sheet>;
@@ -32,13 +33,13 @@ const Problem = () => {
 /** 更多頁：設定與狀態 */
 export function LeagueSection() {
   const s = useS(), ui = useUi(), L = s.league; if (!L.ready) return null;
-  return <section><h2>聯盟賽程</h2>{L.old ? <p className="note">要先更新 Firebase 的安全規則，才能使用自動同步。</p> : <>
+  return <section><h2>聯盟賽程</h2><>
     {L.conf ? <p>正在同步「{L.conf.team}」的比賽{L.data && !L.data.error && `，聯盟網站上次確認是 ${when(L.data.checked)}`}。</p> : <p>設定一次，之後比賽的時間、場地、對手和比分都會自動帶入。</p>}<Problem />
-    {s.isAdmin ? <div className="row" style={{ marginTop: 10 }}><button className={L.conf ? '' : 'go'} onClick={() => ui.open(<LeagueSheet />)}>{L.conf ? '修改設定' : '設定自動同步'}</button>{L.conf && <Do label="停止同步" act={async () => { await ops.setLeague(db, L.url, null); ui.toast('已停止，已經匯入的比賽會保留'); }} />}</div> : !L.conf && <p className="dim">請管理員設定。</p>}</>}</section>;
+    <div className="row" style={{ marginTop: 10 }}><button className={L.conf ? '' : 'go'} onClick={() => ui.open(<LeagueSheet />)}>{L.conf ? '修改設定' : '設定自動同步'}</button>{L.conf && <Do label="停止同步" act={async () => { await ops.setLeague(db, s.who, null); ui.toast('已停止，已經匯入的比賽會保留'); }} />}</div></></section>;
 }
 /** 比賽頁：還沒設定時引導管理員，設定後只在有問題時提醒 */
 export function LeagueNote() {
-  const s = useS(), ui = useUi(), L = s.league; if (!s.isStaff || !L.ready || L.old) return null;
+  const s = useS(), ui = useUi(), L = s.league; if (!s.isStaff || !L.ready) return null;
   if (L.conf) return <Problem />;
-  return s.isAdmin ? <div className="note"><b>聯盟比賽不用自己輸入。</b>選好你們的隊伍，賽程就會自動帶入並保持更新。<div className="row" style={{ marginTop: 10 }}><button className="go" onClick={() => ui.open(<LeagueSheet />)}>帶入聯盟賽程</button></div></div> : null;
+  return <div className="note"><b>聯盟比賽不用自己輸入。</b>選好你們的隊伍，賽程就會自動帶入並保持更新。<div className="row" style={{ marginTop: 10 }}><button className="go" onClick={() => ui.open(<LeagueSheet />)}>帶入聯盟賽程</button></div></div>;
 }

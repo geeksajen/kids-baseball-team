@@ -1,13 +1,13 @@
 // 建立比賽、貼上接龍、學長、排守位、拖拉棒次、確定名單、延期、還原、刪除球員後匿名
-module.exports = async ({ url, ok, phone, shot, btn, nav, enter, wide, team }) => {
-  const { boss, pass } = await team();
-  const mom = await phone(); await enter(mom, pass, '小宇媽媽'); await mom.getByText('還沒有下一場比賽').waitFor(); ok('家長不能建立比賽', await btn(mom, '建立比賽').count() === 0);
+module.exports = async ({ url, ok, phone, shot, btn, nav, wide, team }) => {
+  const { boss, home } = await team();
+  const mom = await phone(home); await mom.getByText('還沒有下一場比賽').waitFor(); ok('家長不能建立比賽', await btn(mom, '建立比賽').count() === 0);
 
   await nav(boss, '球員');
   const names = ['小宇', '阿哲', '小杰', '安安', '大樹', '小辰', '樂樂', '凱凱', '小恩', '阿德'], spots = ['投手', '捕手', '一壘', '二壘', '三壘', '游擊', '左外野', '中外野', '右外野', '左外野'];
   for (const [i, n] of names.entries()) {
     await btn(boss, '新增球員').click(); await boss.getByLabel('名字', { exact: true }).fill(n); await boss.getByText('其他資訊').click(); await boss.getByLabel('背號', { exact: true }).fill(String(i + 1)); await boss.getByRole('checkbox', { name: spots[i] }).check();
-    await btn(boss, '登錄').click(); await boss.getByLabel('連結和短碼').waitFor(); await btn(boss, '關閉').click();
+    await btn(boss, '新增').click(); await boss.locator('dialog').waitFor({ state: 'hidden' });
   }
 
   await nav(boss, '比賽'); await btn(boss, '建立比賽').first().click();
@@ -17,7 +17,7 @@ module.exports = async ({ url, ok, phone, shot, btn, nav, enter, wide, team }) =
   await boss.locator('.six label').filter({ hasText: /^9$/ }).click(); await boss.locator('.four label').filter({ hasText: '30' }).click(); await boss.locator('.note.sum').scrollIntoViewIfNeeded(); await shot(boss, 'g-form', false);
   ok('時間按鈕與集合時間', (await boss.locator('.note.sum').textContent()).includes('上午 9:30 開打，約 上午 11:00 結束。上午 8:45 集合'), await boss.locator('.note.sum').textContent());
   await btn(boss, '建立比賽').last().click(); await boss.getByRole('heading', { name: '對 藍鯨隊' }).waitFor();
-  await mom.getByRole('heading', { name: '對 藍鯨隊' }).waitFor(); ok('家長即時看到比賽', true);
+  await mom.getByRole('heading', { name: '對 藍鯨隊' }).waitFor(); ok('沒登入也即時看到比賽', true);
 
   // 貼上接龍
   const chain = '12/31 9:30 vs 藍鯨隊 可以到的請接龍\n1. 小宇\n2. 哲爸 +1\n3. 小杰媽 +1\n4. 安安\n5. 大樹\n6. 小辰\n7. 樂樂\n8. 凱凱 這次不能到\n9. 小恩';
@@ -32,7 +32,7 @@ module.exports = async ({ url, ok, phone, shot, btn, nav, enter, wide, team }) =
   for (let i = 0; i < 9; i++) await boss.locator('#tray .cand button').first().tap();
   await boss.locator('#tray').waitFor({ state: 'detached' }); const pos = () => boss.locator('.lu .dim').allTextContents();
   ok('連點九次排滿', new Set(await pos()).size === 9 && !(await pos()).includes('未排守位'), await pos());
-  await mom.getByRole('button', { name: '查看出賽名單' }).click(); await mom.waitForFunction(() => document.querySelectorAll('.lu').length === 9 && !document.body.textContent.includes('未排守位')); ok('家長同步看到，但不能改', await mom.locator('.spot, .grip').count() === 0);
+  await mom.getByRole('button', { name: '查看出賽名單' }).click(); await mom.waitForFunction(() => document.querySelectorAll('.lu').length === 9 && !document.body.textContent.includes('未排守位')); ok('沒登入的人同步看到，但不能改', await mom.locator('.spot, .grip').count() === 0); const seen = await mom.textContent('main'); ok('沒登入看到的名字遮住一個字', seen.includes('小○') && names.every(n => !seen.includes(n)), seen);
 
   // 手指拖拉棒次
   const list = () => boss.locator('.lu b').allTextContents(), before = await list(), cdp = await boss.context().newCDPSession(boss);
@@ -45,9 +45,8 @@ module.exports = async ({ url, ok, phone, shot, btn, nav, enter, wide, team }) =
   await wide(boss, '比賽'); await boss.evaluate(() => scrollTo(0, 0)); await shot(boss, 'g-page');
 
   // 確定、分享、連結直接開啟
-  await btn(boss, '確定名單').click(); await btn(boss, '複製給 LINE 群').click(); const msg = await boss.getByLabel('訊息內容').inputValue(); ok('分享文字', msg.includes('⚾ 12/31（四）09:30 vs 藍鯨隊') && msg.includes('#game-')); await btn(boss, '關閉').click();
-  const full = msg.match(/http\S+/)[0], dad = await phone(full.replace(/&p=\w+/, '')); ok('沒有通行碼看不到比賽', !(await dad.getByLabel('通行碼（8 碼）').waitFor().then(() => dad.textContent('body'))).includes('藍鯨隊')); await enter(dad, pass, '爸爸'); await dad.getByRole('heading', { name: '對 藍鯨隊' }).waitFor(); ok('輸入後直接到那場比賽', true);
-  const aunt = await phone(full); await aunt.getByRole('heading', { name: '對 藍鯨隊' }).waitFor(); ok('完整連結免輸入', true); await aunt.close();
+  await btn(boss, '確定名單').click(); await btn(boss, '複製給 LINE 群').click(); const msg = await boss.getByLabel('訊息內容').inputValue(); ok('分享文字', msg.includes('⚾ 12/31（四）09:30 vs 藍鯨隊') && /#\w+\/game-/.test(msg)); await btn(boss, '關閉').click();
+  const full = msg.match(/http\S+/)[0], dad = await phone(full); await dad.getByRole('heading', { name: '對 藍鯨隊' }).waitFor(); ok('分享連結不用登入，直接到那場比賽', true);
 
   // 延期、取消、恢復
   await btn(boss, '延期').click(); await btn(boss, '確定延期').click(); await dad.getByText('已延期，待確認').waitFor(); await btn(boss, '取消比賽').click(); await btn(boss, '取消比賽').last().click(); await btn(boss, '恢復這場比賽').click(); await btn(boss, '確定名單').waitFor(); ok('延期、取消、恢復', true);
