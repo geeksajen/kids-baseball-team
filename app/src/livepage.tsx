@@ -7,6 +7,7 @@ import type { Entry, Game, PlayEv } from './model';
 import * as ops from './ops';
 import * as P from './play';
 import { go as open, to, useList, useS } from './session';
+import { sim } from './sim';
 import { Field, say, Sheet, useUi } from './ui';
 
 /* ---------- 讀寫 ---------- */
@@ -17,7 +18,7 @@ export function useLive(g: Game | null | undefined): LiveView | null {
   useEffect(() => {
     if (!id) return;
     return onSnapshot(query(collection(db, 'teams', tid, 'games', id, 'ev')), { includeMetadataChanges: true }, s => set({
-      id, server: !s.metadata.fromCache, pend: s.docs.filter(d => d.metadata.hasPendingWrites).length, evs: s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'none' }) }) as PlayEv),
+      id, server: sim || !s.metadata.fromCache, pend: sim ? 0 : s.docs.filter(d => d.metadata.hasPendingWrites).length, evs: s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'none' }) }) as PlayEv),
     }), e => console.warn('ev', e.code));
   }, [id, tid]);
   return useMemo(() => v && g?.live && v.id === g.id ? { ...v, ...P.replay(g, v.evs) } : null, [v, g]);

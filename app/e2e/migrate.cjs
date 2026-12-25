@@ -24,7 +24,7 @@ module.exports = async ({ url, project: id, ok, phone, shot, btn, nav, login, wi
   await fan.goto(url + 'yh/'); await fan.getByRole('heading', { name: '接下來的比賽' }).waitFor(); await fan.locator('li button.item').first().click(); await fan.getByRole('heading', { name: '對 藍鯨隊' }).waitFor(); ok('短網址裡換頁不會離開', fan.url() === url + 'yh/#game-g1', fan.url()); await shot(fan, 'm-short', false);
   await fan.reload(); await fan.locator('.lu').first().waitFor(); await nav(fan, '數據'); await fan.goBack(); await fan.locator('.lu').first().waitFor(); ok('重新整理和上一頁都正常', true);
   await fan.goto(url + '#main/games'); await fan.getByRole('heading', { name: '接下來的比賽' }).waitFor(); ok('舊網址照樣能用', true); await fan.goto(url + 'yh/'); await fan.getByRole('link', { name: '所有球隊' }).click(); await fan.getByRole('heading', { name: '球隊', exact: true }).waitFor(); ok('可以回到所有球隊', fan.url().replace(/#$/, '') === url);
-  await nav(boss, '更多'); await boss.locator('.index button').click(); ok('分享的是短網址', (await boss.getByLabel('球隊連結').inputValue()).endsWith(url + 'yh/'));
+  await nav(boss, '更多'); await boss.locator('.index button').filter({ hasText: '分享球隊' }).click(); ok('分享的是短網址', (await boss.getByLabel('球隊連結').inputValue()).endsWith(url + 'yh/'));
   // 沒有訊號時也能開短網址
   await fan.goto(url + 'yh/'); await fan.evaluate(() => navigator.serviceWorker.ready); await fan.waitForFunction(async p => (await (await caches.open('kbt-app-1')).keys()).some(k => k.url === p), url + 'yh/'); await fan.waitForTimeout(400); await fan.context().setOffline(true); await fan.reload(); await fan.getByRole('heading', { name: '接下來的比賽' }).waitFor(); ok('離線也能開短網址', true); await fan.context().setOffline(false);
 };

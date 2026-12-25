@@ -7,7 +7,8 @@ import { Home, Move, OldRules, Setup } from './home';
 import { LivePage } from './livepage';
 import { MorePage, useAsks } from './more';
 import { PlayerPage, PlayersPage } from './players';
-import { Ctx, HOME, to, TOP, useRoute, useSession } from './session';
+import { Ctx, go, HOME, to, TOP, useRoute, useSession } from './session';
+import { quit, ROLES, setRole, sim, useRole, type Role } from './sim';
 import { StatsPage } from './statspage';
 import './style.css';
 import { UiProvider } from './ui';
@@ -16,11 +17,16 @@ function MoreLink({ on, text }: { on: boolean; text: string }) {
   const n = useAsks().length;
   return <a href={to('more')} aria-current={on ? 'page' : undefined}><span>{text}{n > 0 && <span className="count" aria-label={`，${n} 筆待審核`}>{n}</span>}</span></a>;
 }
+function SimBar() {
+  const r = useRole(), { tid } = useRoute();
+  return <div className="simbar" role="region" aria-label="模擬模式"><div className="in"><b>模擬資料</b><select aria-label="用誰的身分看" value={r} onChange={e => setRole(e.target.value as Role)}>{Object.entries(ROLES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select><button onClick={() => { if (tid) go('games'); quit(); }}>結束模擬</button></div></div>;
+}
 function App() {
   const s = useSession(), { tid, page } = useRoute(), [, kind, id = ''] = page.match(/^(game|live|player)-(.+)$/) ?? [], tab = kind === 'player' || /^players/.test(page) ? 'players' : page === 'stats' ? 'stats' : /^more/.test(page) ? 'more' : 'games', inTeam = s.phase === 'in' && !!s.team;
   useEffect(() => { scrollTo(0, 0); }, [tid, page]);
   const nav = (p: string, t: string) => <a href={to(p)} aria-current={tab === p ? 'page' : undefined}>{t}</a>;
   return <Ctx.Provider value={s}><UiProvider>
+    {sim && <SimBar />}
     {inTeam && <header className="teambar"><div className="in"><a className="home" href={to('games')} aria-label={`${s.team!.name}，回到比賽列表`}>{s.team!.name}</a><a href={TOP}>所有球隊</a></div></header>}
     <main key={tid}>{s.phase === 'loading' ? <p className="loading">讀取中…</p>
       : s.phase === 'old' ? <OldRules /> : s.phase === 'setup' ? <Setup /> : s.phase === 'move' ? <Move /> : !tid ? <Home />

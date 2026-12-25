@@ -6,7 +6,8 @@ import type { Game, GameData, LogEntry, Parent, Staff, Team } from './model';
 import { LeagueSection } from './leagueui';
 import * as ops from './ops';
 import { ClaimSheet, Do } from './players';
-import { change, to, useList, useS, share } from './session';
+import { change, go, to, useList, useS, share } from './session';
+import { enter, pastOf, sim } from './sim';
 import { CopyBox, Field, say, Sheet, useUi } from './ui';
 
 function TeamSheet({ t }: { t: Team }) {
@@ -64,6 +65,14 @@ function Logs() {
     const p = s.players?.find(x => x.id === e.pid); if (!p) return ui.toast('球員已經不在了'); await ops.restore(db, s.who, p, e); ui.toast('已還原成修改前的資料'); };
   return <section><p className="dim">每次修改都會留下紀錄，按「還原」回到修改前。</p><ul className="logs">{groups.map(({ e, n }) => <li key={e.id}><span><b>{e.what}</b>{n > 1 && `，共 ${n} ${e.what === '匯入聯盟賽程' ? '場' : '次'}`}<br /><span className="dim">{e.at.toDate().toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}，{e.nick}</span></span>{e.before && <Do label="還原" act={() => back(e)} />}</li>)}</ul>{logs?.length === n && <button onClick={() => setN(n + 30)}>看更早的紀錄</button>}</section>;
 }
+function SimSheet() {
+  const s = useS(), ui = useUi(), n = pastOf(s.games ?? []).length, m = (s.players ?? []).filter(p => p.status === 'active').length;
+  return <Sheet title="模擬資料" go="開始模擬" act={async () => {
+    if (!s.team || !s.players || !s.games) return ui.toast('讀取中，請再按一次'); if (!m) return ui.toast('還沒有球員，請先新增球員');
+    const x = await ops.snap(db, s.who, s.team, s.players, s.games, s.league.conf, s.league.url); go('games'); enter(x);
+  }}><p>用現有的 {m} 位球員，替過去的 {n} 場比賽產生打擊和投球記錄。聯盟有公布比分的，會照那個比分。今天還會多一場，可以試「開始比賽」。</p>
+    <p style={{ marginTop: 10 }}><b>只有這支手機看得到，不會改到真的資料。</b>可以放心修改、刪除，也能換成教練、家長或沒登入的畫面。看完按最上面的「結束模擬」就恢復。</p></Sheet>;
+}
 const role = (s: ReturnType<typeof useS>) => s.isAdmin ? '管理員' : s.staff ? s.staff.title : s.kids.length ? '家長' : '';
 const Me = () => <section><Account role={role(useS())} /></section>;
 const PAGES: Record<string, [string, () => React.ReactNode]> = { review: ['待審核', Review], people: ['成員', People], team: ['球隊設定', TeamArea], log: ['修改紀錄', Logs], me: ['我的帳號', Me] };
@@ -71,7 +80,8 @@ const PAGES: Record<string, [string, () => React.ReactNode]> = { review: ['待�
 function Index() {
   const s = useS(), ui = useUi(), n = useAsks().length, sub: Record<string, string> = { review: n ? '' : '目前沒有申請', people: '教練、隊務和認領的家長', team: s.league.conf ? '隊名、限時、聯盟賽程（同步中）' : '隊名、限時、聯盟賽程', log: '看誰改了什麼，可以還原', me: `${s.who.nick}，${role(s)}` };
   return <ul className="index">{Object.entries(PAGES).map(([k, [t]]) => <li key={k}><a className="item" href={to(`more-${k}`)}><span><b>{t}</b>{sub[k] && <><br /><span className="dim">{sub[k]}</span></>}</span>{k === 'review' && n > 0 && <span className="count">{n}</span>}<span aria-hidden="true">›</span></a></li>)}
-    <li><button className="item" onClick={() => ui.open(<Sheet title="分享球隊"><p>貼到 LINE 群組，點了就能看，不用登入。</p><CopyBox label="球隊連結" text={`${s.team!.name} 紀錄簿：\n${share('games')}`} /></Sheet>)}><span><b>分享球隊連結</b><br /><span className="dim">貼到 LINE 群組</span></span><span aria-hidden="true">›</span></button></li></ul>;
+    <li><button className="item" onClick={() => ui.open(<Sheet title="分享球隊"><p>貼到 LINE 群組，點了就能看，不用登入。</p><CopyBox label="球隊連結" text={`${s.team!.name} 紀錄簿：\n${share('games')}`} /></Sheet>)}><span><b>分享球隊連結</b><br /><span className="dim">貼到 LINE 群組</span></span><span aria-hidden="true">›</span></button></li>
+    {s.isAdmin && !sim && <li><button className="item" onClick={() => ui.open(<SimSheet />)}><span><b>模擬資料</b><br /><span className="dim">用假數據試用所有功能，不影響真的資料</span></span><span aria-hidden="true">›</span></button></li>}</ul>;
 }
 /** 還沒有身分的人：說明家長和教練能做什麼。沒登入時整頁只有一個登入按鈕，登入後才出現各自的動作 */
 function Join() {

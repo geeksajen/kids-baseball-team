@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore } 
 import { auth, db, leave } from './firebase';
 import { plan, preview, readSchedule, type Plan } from './league';
 import { byNo, emptyPlayer, type Ask, type Game, type GameData, type League, type Parent, type Player, type PubPlayer, type Schedule, type Staff, type Team, type TeamDoc } from './model';
+import { sim, useRole } from './sim';
 import { linkTo, parse, siteOf } from './sites';
 import { editGame, finishPurge, OLD_TID, setNick, syncLeague, type Who } from './ops';
 
@@ -44,7 +45,7 @@ export function useDocData<T>(path: string | null, key = ''): T | null | undefin
   useEffect(() => {
     if (!path) return;
     // 還沒被伺服器確認的寫入先不算數，否則會搶先去讀還沒有權限的資料
-    return onSnapshot(doc(db, path), { includeMetadataChanges: true }, s => { if (!s.metadata.hasPendingWrites) set({ k, d: s.exists() ? (s.data() as T) : null }); }, () => set({ k, d: 'denied' }));
+    return onSnapshot(doc(db, path), { includeMetadataChanges: true }, s => { if (sim || !s.metadata.hasPendingWrites) set({ k, d: s.exists() ? (s.data() as T) : null }); }, () => set({ k, d: 'denied' }));
   }, [path, k]);
   return v?.k === k ? v.d : undefined;
 }
@@ -91,9 +92,9 @@ const NONE: Plan = { create: [], update: [], gone: [] }, tries = new Set<string>
 const has = <T,>(x: T | null | undefined | 'denied'): T | null => x && x !== 'denied' ? x as T : null;
 
 export function useSession(): Session {
-  const [user, setUser] = useState<User | null | undefined>(undefined), { tid } = useRoute();
+  const [real, setUser] = useState<User | null | undefined>(undefined), { tid } = useRoute(), role = useRole(), user = sim ? role ? { uid: `sim-${role}`, displayName: '' } : null : real;
   // 舊版會替每支手機建立匿名帳號，新版不需要了
-  useEffect(() => onAuthStateChanged(auth, u => { if (u?.isAnonymous) void leave(); else setUser(u); }), []);
+  useEffect(() => sim ? undefined : onAuthStateChanged(auth, u => { if (u?.isAnonymous) void leave(); else setUser(u); }), []);
   const uid = user?.uid ?? '', v5 = useDocData('public/v5'), ok = v5 === null, app = useDocData(ok ? 'public/app' : null), moved = useDocData(ok ? 'public/moved' : null);
   const T = tid ? `teams/${tid}` : '', at = `${uid}|${tid}`;
   const adminDoc = useDocData<{ name: string }>(ok && uid ? `admins/${uid}` : null, uid), oldStaff = useDocData<{ role: string }>(ok && uid && moved === null && app ? `staff/${uid}` : null, uid), prof = useDocData<{ nick: string }>(ok && uid ? `users/${uid}` : null, uid);

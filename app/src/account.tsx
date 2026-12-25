@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { db, google, leave, wipeNext } from './firebase';
 import * as ops from './ops';
 import { useS } from './session';
+import { sim } from './sim';
 import { Field, say, Sheet, useUi } from './ui';
 
 const inLine = /\bLine\//i.test(navigator.userAgent);
@@ -20,6 +21,7 @@ function NickSheet() {
 function LeaveSheet() {
   const ui = useUi();
   return <Sheet title="登出？" go="登出" red act={async () => {
+    if (sim) return ui.toast(say({ code: 'sim' }));
     // 登出會清掉這支手機的暫存，沒上傳的比賽記錄要先傳完
     if (!await Promise.race([waitForPendingWrites(db).then(() => true), new Promise<boolean>(r => setTimeout(() => r(false), 4000))])) return ui.toast('還有資料沒上傳，請連上網路再登出');
     wipeNext(); await leave(); location.reload();

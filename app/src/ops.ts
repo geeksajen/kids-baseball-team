@@ -1,4 +1,6 @@
-import { arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, getDocsFromServer, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, type DocumentReference, type Firestore } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, collection, deleteField, doc, getDoc, getDocs, query, serverTimestamp, Timestamp, where, type DocumentReference, type Firestore } from 'firebase/firestore';
+import { sim, type Snap } from './sim';
+import { deleteDoc, getDocsFromServer, setDoc, updateDoc, writeBatch } from './store';
 import { mask, pubOf, type Ask, type Entry, type Game, type GameData, type GameForm, type League, type LogEntry, type PlayEv, type Player, type PlayerData, type PlayerForm, type Schedule, type Staff, type Team } from './model';
 import { plan } from './league';
 
@@ -103,6 +105,12 @@ export const editGame = (db: Firestore, w: Who, old: Game, x: Partial<GameData>,
   b.set(l, { uid: w.uid, nick: w.nick, at: serverTimestamp(), what: `${what}（對 ${data.opp}）`, gid: old.id, pids: [...new Set([...old.pids, ...data.pids])], before: stored(old), after: data });
   return { game: { id: old.id, ...data } as Game, done: b.commit() };
 };
+/** 模擬模式要用的原始資料副本 */
+export const snap = async (db: Firestore, w: Who, team: Team, players: Player[], games: Game[], league: League | null, url: string): Promise<Snap> => {
+  const evs: Snap['evs'] = {}, ms = (t?: Timestamp) => t?.toMillis?.() ?? Date.now();
+  for (const g of games) if (g.live) evs[g.id] = (await getDocs(C(db, w, 'games', g.id, 'ev'))).docs.map(d => { const e = d.data() as Omit<PlayEv, 'id'>; return { ...e, id: d.id, ts: e.ts ? ms(e.ts) : e.t }; });
+  return { tid: w.tid, me: w.nick, team, players: players.map(({ upd: _, ...p }) => ({ ...p, at: ms(p.at) })), games: games.map(g => ({ id: g.id, ...stored(g), at: ms(g.at) })), league, url, evs };
+};
 /** 自己建立的比賽才能刪除。逐筆記錄（ev）留著，還原後就會接回來 */
 export const canDrop = (g: Game) => !g.lg && g.status !== 'live';
 export const dropGame = (db: Firestore, w: Who, g: Game) => {
@@ -150,6 +158,7 @@ type Row = { id: string } & Record<string, unknown>;
 const all = async (db: Firestore, ...p: [string, ...string[]]): Promise<Row[]> => (await getDocsFromServer(collection(db, ...p))).docs.map(d => ({ id: d.id, ...d.data() }));
 const withEv = async (db: Firestore, games: Row[], ...p: string[]) => { const out: Record<string, Row[]> = {}; for (const g of games) if (g.live) out[g.id] = await all(db, ...([...p, 'games', g.id, 'ev'] as unknown as [string, ...string[]])); return out; };
 export const backup = async (db: Firestore) => {
+  if (sim) throw { code: 'sim' }; // 避免把假資料當成備份
   const teams = await all(db, 'teams'), out: Record<string, unknown> = {};
   for (const t of teams) {
     const x: Record<string, unknown> = { team: t };

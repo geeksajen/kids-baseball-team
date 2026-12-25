@@ -185,3 +185,6 @@ a.btn{display:grid;place-items:center;min-height:44px;border:1.5px solid var(--l
 .jersey{display:block;width:52px;height:52px}.mini{display:grid;justify-items:end;gap:3px;line-height:1.1;font-size:14px;color:var(--dim);white-space:nowrap}.mini b{font-size:17px;line-height:1;font-weight:400;color:var(--ink)}
 .tabs .in{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}.tabs button{min-height:50px;align-content:center;font-size:17px}
 .began{border-bottom:1px solid #ffffff4d;padding-bottom:8px;margin-bottom:8px;min-height:44px}
+.simbar{background:#f2b84b;color:#17201a}.simbar .in{display:flex;align-items:center;gap:10px;padding-top:5px;padding-bottom:5px}.simbar b{margin-right:auto;white-space:nowrap}.simbar button,.simbar select{color:#17201a;background:#fff;border:0;border-radius:8px;min-height:44px;font-size:16px;font-weight:700;padding:0 12px;width:auto;margin:0}
+body:has(.simbar) nav[aria-label="主要頁面"]{border-top:4px solid #f2b84b}
+body.onlive .simbar{position:fixed;inset:auto 0 0;z-index:4}body.onlive:has(.simbar){padding-bottom:70px}body.picking .simbar{display:none}

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 
 export const say = (e: unknown) => {
   const c = (e as { code?: string }).code ?? '';
+  if (c === 'sim') return '模擬模式不能這樣做。要換身分，請用最上面的選單';
   if (c.includes('permission-denied')) return '沒有存成功：權限已經改變，或剛剛有別人改過。請重新整理再試';
   if (c.includes('unavailable') || c.includes('network')) return '連不上網路，請稍後再試';
   if (c.includes('popup-blocked')) return '瀏覽器擋住了登入視窗，請允許彈出視窗';

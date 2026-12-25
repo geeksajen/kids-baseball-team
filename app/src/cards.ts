@@ -1,3 +1,4 @@
+import { sim } from './sim';
 import { fmt } from './games';
 import { mask, type Game, type Player } from './model';
 import { ip, sum } from './play';
@@ -134,5 +135,7 @@ export async function draw(c: Card, today = new Date()): Promise<Blob> {
     c.tops.slice(0, Math.floor((1246 - y0 - 100) / 88)).forEach(([k, n, v], i) => { const y = y0 + 100 + i * 88; box(LINE, y, 2, P, W - P * 2); text(k, P, y + 58, { size: 38, w: 500, color: DIM }); const w = text(v, W - P, y + 60, { size: 44, w: 'num', color: INK, align: 'right' }); text(n, P + 210, y + 58, { size: 40, color: INK, max: W - P * 2 - 240 - w }); });
     foot(DIM);
   }
+  // 模擬的數據傳出去也不會被當真
+  if (sim) { x.save(); x.translate(W / 2, H / 2); x.rotate(-.5); x.globalAlpha = .8; box('#f2b84b', -80, 160, -W, W * 2); x.globalAlpha = 1; text('模擬資料', 0, 36, { size: 104, w: 900, color: INK, align: 'center' }); x.restore(); }
   return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('toBlob')), 'image/png'));
 }

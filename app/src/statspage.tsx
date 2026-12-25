@@ -1,4 +1,6 @@
-import { collection, getDocsFromServer, limit, orderBy, query } from 'firebase/firestore';
+import { collection, limit, orderBy, query } from 'firebase/firestore';
+import { sim } from './sim';
+import { getDocsFromServer } from './store';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { db } from './firebase';
 import { day, fmt, iso } from './games';
@@ -37,7 +39,7 @@ function useFresh() {
         const evs = (await getDocsFromServer(query(ev))).docs.map(d => ({ id: d.id, ...d.data() }) as PlayEv), g = game(); if (!on || !g || g.live!.end !== a.live!.end) return;
         const now = summary(replay(g, evs).p, g.roster);
         if (!T.same(now, g.live!.sum)) change(cur.current.who, g, c => ({ live: { ...c.live!, sum: now } }), '更新比賽總結', e => { looked.delete(k); console.warn('sum', e); });
-        else try { localStorage.setItem(SEEN, JSON.stringify({ ...load(), [k]: mark })); } catch { /* 無痕模式不能存，下次再核對 */ }
+        else if (!sim) try { localStorage.setItem(SEEN, JSON.stringify({ ...load(), [k]: mark })); } catch { /* 無痕模式不能存，下次再核對 */ }
       }
       looked.set(k, Date.now());
     };
