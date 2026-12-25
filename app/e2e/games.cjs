@@ -46,7 +46,8 @@ module.exports = async ({ url, ok, phone, shot, btn, nav, enter, wide, team }) =
 
   // 確定、分享、連結直接開啟
   await btn(boss, '確定名單').click(); await btn(boss, '複製給 LINE 群').click(); const msg = await boss.getByLabel('訊息內容').inputValue(); ok('分享文字', msg.includes('⚾ 12/31（四）09:30 vs 藍鯨隊') && msg.includes('#game-')); await btn(boss, '關閉').click();
-  const dad = await phone(msg.match(/http\S+/)[0]); ok('沒有通行碼看不到比賽', !(await dad.getByLabel('通行碼（8 碼）').waitFor().then(() => dad.textContent('body'))).includes('藍鯨隊')); await enter(dad, pass, '爸爸'); await dad.getByRole('heading', { name: '對 藍鯨隊' }).waitFor(); ok('輸入後直接到那場比賽', true);
+  const full = msg.match(/http\S+/)[0], dad = await phone(full.replace(/&p=\w+/, '')); ok('沒有通行碼看不到比賽', !(await dad.getByLabel('通行碼（8 碼）').waitFor().then(() => dad.textContent('body'))).includes('藍鯨隊')); await enter(dad, pass, '爸爸'); await dad.getByRole('heading', { name: '對 藍鯨隊' }).waitFor(); ok('輸入後直接到那場比賽', true);
+  const aunt = await phone(full); await aunt.getByRole('heading', { name: '對 藍鯨隊' }).waitFor(); ok('完整連結免輸入', true); await aunt.close();
 
   // 延期、取消、恢復
   await btn(boss, '延期').click(); await btn(boss, '確定延期').click(); await dad.getByText('已延期，待確認').waitFor(); await btn(boss, '取消比賽').click(); await btn(boss, '取消比賽').last().click(); await btn(boss, '恢復這場比賽').click(); await btn(boss, '確定名單').waitFor(); ok('延期、取消、恢復', true);
