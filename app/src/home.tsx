@@ -23,11 +23,13 @@ function AdminArea() {
   return <><section><h2>管理員</h2><ul>{(list ?? []).map(a => <li key={a.id} className="row sp"><b>{a.name}</b>{a.id !== s.uid && <Do label="移除" act={async () => { await ops.dropAdmin(db, a.id); ui.toast('已移除管理員權限'); }} />}</li>)}</ul><p className="dim">要增加管理員，先讓對方成為某一隊的教練，再到該隊的「更多」設定。{list?.length === 1 && '建議有兩位，以免其中一位無法登入。'}</p></section>
     <section><h2>備份</h2><p className="dim">免費版沒有自動備份，建議每個月匯出一次。檔案含有孩子的全名，請妥善保管。</p><div className="row" style={{ marginTop: 10 }}><Do label="匯出全部資料" act={async () => download(`team-backup-${day()}.json`, await ops.backup(db))} /><button onClick={() => ui.open(<ClearSheet />)}>刪除舊版資料</button></div></section></>;
 }
+/** 隊名前兩個字印在球衣上，當作球隊的標誌 */
+const Shirt = ({ name }: { name: string }) => { const t = [...name.replace(/\s/g, '')].slice(0, 2).join(''); return <span className="shirt" aria-hidden="true"><svg viewBox="0 0 200 200"><path d="M68 14 22 34 4 86 38 98 46 80V190H154V80L162 98 196 86 178 34 132 14Q100 40 68 14Z" fill="#fff" /><path d="M68 14Q100 40 132 14L140 18Q100 54 60 18ZM4 86 38 98 41 91 7 79ZM196 86 162 98 159 91 193 79ZM46 180H154V190H46Z" fill="#c4683c" /><text x="100" y="134" textAnchor="middle" fontSize="44" fontWeight="900" fill="#17603a">{t}</text></svg></span>; };
 export function Home() {
   const s = useS(), ui = useUi(), list = s.teams.filter(t => !t.hide || s.isAdmin).sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
   return <><div className="hero"><div className="in" style={{ display: 'block' }}><h1>少棒球隊紀錄簿</h1><p style={{ marginTop: 8 }}>選一支球隊，看賽程、名單和比賽記錄。</p></div></div>
-    <div className="in"><section><div className="row sp"><h2>球隊</h2>{s.isAdmin && <button className="go" onClick={() => ui.open(<TeamAdd />)}>新增球隊</button>}</div>
-      <ul className="teams">{list.map(t => <li key={t.id}><a className="item" href={`#${t.id}/games`}><b>{t.name}</b>{t.hide && <span className="tag warn">已隱藏</span>}<span aria-hidden="true">›</span></a></li>)}{!list.length && <li className="dim">還沒有球隊</li>}</ul></section>
+    <div className="in"><section><div className="row sp"><h2>球隊</h2>{s.isAdmin && <button onClick={() => ui.open(<TeamAdd />)}>新增球隊</button>}</div>
+      <ul className="teams">{list.map(t => <li key={t.id}><a className="item" href={`#${t.id}/games`}><Shirt name={t.name} /><span className="who"><b>{t.name}</b>{t.hide && <span className="tag warn">已隱藏</span>}</span><svg className="next" viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2l8 8-8 8" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /></svg></a></li>)}{!list.length && <li className="dim">還沒有球隊</li>}</ul></section>
       <section><h2>{s.uid ? '帳號' : '教練與家長'}</h2><Account role={s.isAdmin ? '管理員' : ''} /></section>{s.isAdmin && <AdminArea />}</div></>;
 }
 
