@@ -17,3 +17,7 @@ npm install
 - `firestore.rules`：權限規則，改動後要重新貼到 Firebase 主控台。
 - `src/ops.ts`：所有寫入資料庫的動作，和規則互相對應。
 - 真實的球員資料、賽程與金鑰都不可放進存放庫。
+
+## 更新網站
+
+GitHub Pages 目前使用 `claude/prototype` 分支的根目錄。先在這個分支 `npm run build`，再把 `dist/` 的 `index.html` 和 `assets/` 複製到那個分支的根目錄。
